@@ -305,11 +305,14 @@ function treePage(t, focusId, keep) {
     canvas.scrollLeft = x * k - canvas.clientWidth / 2;
     canvas.scrollTop = y * k - canvas.clientHeight / 2;
   };
-  const draw = () => {
+  const branches = () => [...stage.querySelectorAll("li")].filter(li => li.querySelector(":scope > ul"));
+  const personOf = li => t.people[li.querySelector(":scope > .node > .card").dataset.i];
+  const draw = closed => {
     stage.innerHTML = treeHtml(t, list);
     $("chart").setAttribute("aria-pressed", !list);
     $("list").setAttribute("aria-pressed", list);
     setZoom(1);
+    if (closed) branches().forEach(li => { if (closed.has(personOf(li).id)) setOpen(li, false); });
     canvas.scrollTop = 0;
     // চার্টে প্রথম মানুষটি মাঝখানে
     canvas.scrollLeft = 0;
@@ -345,7 +348,8 @@ function treePage(t, focusId, keep) {
     }
     const fresh = trees.find(x => x.id === t.id);
     if (!fresh) { location.hash = "#/"; return; }
-    const keep = { zoom, x: canvas.scrollLeft, y: canvas.scrollTop };
+    const closed = new Set(branches().filter(li => li.classList.contains("closed")).map(li => personOf(li).id));
+    const keep = { zoom, x: canvas.scrollLeft, y: canvas.scrollTop, closed };
     treePage(fresh, focusId, keep);
   };
 
@@ -504,7 +508,12 @@ function treePage(t, focusId, keep) {
     const toggle = e.target.closest(".toggle"), card = e.target.closest(".card");
     if (toggle) {
       const li = toggle.closest("li");
+      const before = toggle.getBoundingClientRect();
       setOpen(li, li.classList.contains("closed"));
+      // চাপা বোতামটি পর্দার একই জায়গায় থাকে
+      const after = toggle.getBoundingClientRect();
+      canvas.scrollLeft += after.left - before.left;
+      canvas.scrollTop += after.top - before.top;
     } else if (card) show(t.people[card.dataset.i]);
   };
   $("chart").onclick = () => { list = false; close(); draw(); };
@@ -551,13 +560,15 @@ function treePage(t, focusId, keep) {
   // প্রিন্টে পুরো চার্ট এক পাতায় (A4 আড়াআড়ি)
   onbeforeprint = () => {
     const before = zoom;
+    const closed = branches().filter(li => li.classList.contains("closed"));
+    closed.forEach(li => setOpen(li, true));
     stage.style.zoom = 1;
     stage.style.zoom = Math.min(1, 1040 / stage.offsetWidth, 600 / stage.offsetHeight);
-    onafterprint = () => { stage.style.zoom = before; };
+    onafterprint = () => { stage.style.zoom = before; closed.forEach(li => setOpen(li, false)); };
   };
 
   if (canEdit(t)) $("manage").onclick = manage;
-  draw();
+  draw(keep?.closed);
   if (keep) {
     setZoom(keep.zoom);
     canvas.scrollLeft = keep.x;
