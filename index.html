@@ -21,14 +21,15 @@
     </a>
     <nav>
       <a href="#/">সব বংশ</a>
-      <a href="#/add">নতুন বংশ</a>
+      <a href="#/add" hidden>নতুন বংশ</a>
+      <a href="#/admin">অ্যাডমিন</a>
     </nav>
   </header>
-  <div id="drafts" hidden></div>
   <main id="app"></main>
 
+  <script src="db.js"></script>
   <script src="app.js"></script>
-  <!-- নতুন বংশ যোগ করতে data ফোল্ডারে ফাইল রাখুন আর এখানে একটি লাইন যোগ করুন -->
+  <!-- ডাটাবেস ফাঁকা থাকলে বা সংযোগ না হলে এই তালিকা দেখানো হয় -->
   <script src="data/mohammad-kha.js"></script>
   <script>start();</script>
 </body>

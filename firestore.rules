@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == '0geW2MDY1IStFOGezCkTy5kREAH2';
+    }
+
+    match /trees/{tree} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      match /photos/{person} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+
+      match /phones/{person} {
+        allow read, write: if isAdmin();
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
-const trees = [];
 const app = document.getElementById("app");
 const bn = n => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const canEdit = t => store.isAdmin && !t.seed;
 const url = t => `#/tree/${encodeURIComponent(t.id)}`;
 
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -56,8 +56,65 @@ function parseTree(text) {
   return { roots, people, lines };
 }
 
+/* ---------- বংশের তথ্য ---------- */
+
+const seeds = [];
+let trees = [], offline = false;
+
+const newId = () => Math.random().toString(36).slice(2, 10);
+
+// লেখা তালিকা থেকে ডাটাবেসে রাখার মতো রূপ
+function toRecords(text) {
+  const { people } = parseTree(text), ids = people.map(newId);
+  return {
+    records: people.map((p, i) => ({
+      id: ids[i], p: p.parent ? ids[p.parent.i] : "", n: p.name, f: p.female, w: p.wide, notes: p.notes
+    })),
+    phones: people.flatMap((p, i) => p.phone ? [[ids[i], p.phone]] : []),
+    photos: people.flatMap((p, i) => p.photo ? [[ids[i], p.photo]] : [])
+  };
+}
+
+// ডাটাবেসের তালিকা থেকে গাছ
+function build(data, old) {
+  const byId = {}, roots = [], people = [];
+  for (const r of data.people) byId[r.id] = {
+    id: r.id, name: r.n, female: r.f, wide: r.w, notes: r.notes || [], unknown: r.n === "?", children: [],
+    phone: old?.phones[r.id] || "", photo: old?.photos[r.id] || "", parentId: r.p
+  };
+  for (const r of data.people) {
+    const p = byId[r.id];
+    p.parent = byId[r.p] || null;
+    (p.parent ? p.parent.children : roots).push(p);
+  }
+  const walk = (p, gen) => {
+    p.gen = gen;
+    p.i = people.length;
+    people.push(p);
+    p.children.forEach(c => walk(c, gen + 1));
+  };
+  roots.forEach(r => walk(r, 1));
+  return {
+    id: data.id, title: data.title, updated: data.updated || "", seed: data.seed,
+    records: data.people, roots, people,
+    photos: old?.photos || {}, phones: old?.phones || {}
+  };
+}
+
 function addTree(info, text) {
-  trees.push({ ...info, info, ...parseTree(text) });
+  seeds.push({ ...info, seed: true, people: toRecords(text).records, text });
+}
+
+async function loadExtras(t) {
+  if (t.seed) return;
+  const jobs = [];
+  if (!t.gotPhotos) jobs.push(store.photos(t.id).then(x => { Object.assign(t.photos, x); t.gotPhotos = true; }));
+  if (store.isAdmin && !t.gotPhones) jobs.push(store.phones(t.id).then(x => { Object.assign(t.phones, x); t.gotPhones = true; }));
+  await Promise.all(jobs);
+  for (const p of t.people) {
+    p.photo = t.photos[p.id] || "";
+    p.phone = store.isAdmin ? t.phones[p.id] || "" : "";
+  }
 }
 
 const label = p => p.unknown ? "নাম অজানা" : p.name;
@@ -67,87 +124,7 @@ const named = t => t.people.filter(p => !p.unknown).length;
 const initial = p => p.unknown ? "?" : [...new Intl.Segmenter("bn").segment(p.name)][0].segment;
 const telHref = s => "tel:" + s.replace(/[০-৯]/g, d => "০১২৩৪৫৬৭৮৯".indexOf(d)).replace(/[^\d+]/g, "");
 
-/* ---------- এই ডিভাইসে রাখা ছবি ও ফোন ---------- */
-
-const STORE = "rowhadaha-drafts";
-let drafts = {};
-try { drafts = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
-
-function storeDrafts() {
-  try { localStorage.setItem(STORE, JSON.stringify(drafts)); return true; }
-  catch { return false; }
-}
-
-function applyDrafts() {
-  for (const t of trees) {
-    const d = drafts[t.id];
-    if (!d) continue;
-    for (const p of t.people) {
-      const x = d[p.key];
-      if (!x) continue;
-      // আপলোড করা ফাইলে তথ্যটি চলে এলে খসড়া মুছে যায়
-      if (x.phone === p.saved.phone && x.photo === p.saved.photo) delete d[p.key];
-      else Object.assign(p, x);
-    }
-    if (!Object.keys(d).length) delete drafts[t.id];
-  }
-  storeDrafts();
-}
-
-function fileText(info, body) {
-  return `/*
-  প্রতি লাইনে একজন; সন্তানের লাইনে ২টি স্পেস বেশি।
-  *  = মেয়ে    ?  = নাম অজানা    >  = সন্তানরা পাশাপাশি
-  |  এর পরে বাড়তি তথ্য, যেমন  | ফোন: 01XXXXXXXXX  | ছবি: photos/nam.jpg
-*/
-addTree(${JSON.stringify(info, null, 2)}, \`
-${body.replace(/[`\\]/g, "").replace(/\$\{/g, "{").replace(/^\n+/, "").trimEnd()}
-\`);
-`;
-}
-
-function download(name, content) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([content], { type: "text/javascript" }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-function exportTree(t) {
-  const lines = t.lines.slice();
-  for (const p of t.people) {
-    const head = lines[p.line].match(/^\s*/)[0] + lines[p.line].split("|")[0].trim();
-    lines[p.line] = [head, ...p.notes, p.phone && `ফোন: ${p.phone}`, p.photo && `ছবি: ${p.photo}`]
-      .filter(Boolean).join(" | ");
-  }
-  download(`${t.id}.js`, fileText(t.info, lines.join("\n")));
-}
-
-function draftBar() {
-  const bar = document.getElementById("drafts");
-  const changed = trees.filter(t => drafts[t.id]);
-  bar.hidden = !changed.length;
-  bar.innerHTML = changed.map(t => `
-    <div data-id="${esc(t.id)}">
-      <p><b>${bn(Object.keys(drafts[t.id]).length)} জনের নতুন তথ্য শুধু এই ডিভাইসে আছে।</b>
-      সবাই দেখতে পাবে যখন ফাইলটি ডাউনলোড করে <code>data</code> ফোল্ডারে আপলোড করবেন।</p>
-      <button class="btn primary" data-act="save">${esc(t.id)}.js ডাউনলোড</button>
-      <button class="btn" data-act="drop">বাতিল</button>
-    </div>`).join("");
-  bar.onclick = e => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    const t = trees.find(x => x.id === btn.parentElement.dataset.id);
-    if (btn.dataset.act === "save") exportTree(t);
-    else if (confirm("এই ডিভাইসে যোগ করা ছবি ও ফোন নম্বর মুছে ফেলবেন?")) {
-      delete drafts[t.id];
-      t.people.forEach(p => Object.assign(p, p.saved));
-      storeDrafts();
-      route();
-    }
-  };
-}
+/* ---------- ছবি ---------- */
 
 // ছবি ছোট করে (২৪০×২৪০) নেয়, যাতে ফাইল ভারী না হয়
 async function shrinkPhoto(file) {
@@ -213,7 +190,7 @@ function search(query, inTrees) {
     .map(p => ({ t, p })));
   if (!hits.length) return "<li class='none'>কাউকে পাওয়া যায়নি</li>";
   return hits.slice(0, 40).map(({ t, p }) => `
-    <li><a href="${url(t)}/${p.i}">
+    <li><a href="${url(t)}/${p.id}">
       ${p.photo ? `<img class="avatar" src="${esc(p.photo)}" alt="">` : `<span class="avatar g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
       <span><b>${esc(p.name)}</b>
       <small>${p.parent ? esc(label(p.parent)) + " এর সন্তান · " : ""}${esc(t.title)}</small></span>
@@ -251,11 +228,12 @@ function home() {
   const total = trees.reduce((n, t) => n + named(t), 0);
   const most = Math.max(0, ...trees.map(generations));
   app.innerHTML = `
+    ${offline ? `<p class="notice">ডাটাবেসের সাথে সংযোগ হয়নি। আগে থেকে রাখা তালিকা দেখানো হচ্ছে।</p>` : ""}
     <section class="hero">
       <p class="eyebrow">রৌহাদহ গ্রাম</p>
       <h1>আমাদের শিকড়, আমাদের পরিচয়</h1>
       <p>গ্রামের পরিবারগুলোর বংশধারা এক জায়গায়। নাম লিখে খুঁজুন, বা একটি বংশ খুলে দেখুন।</p>
-      ${searchBox("নাম বা ফোন নম্বর লিখে খুঁজুন…")}
+      ${searchBox("নাম লিখে খুঁজুন…")}
       <dl class="stats">
         <div><dt>বংশ</dt><dd>${bn(trees.length)}</dd></div>
         <div><dt>মানুষ</dt><dd>${bn(total)}</dd></div>
@@ -271,17 +249,17 @@ function home() {
           <p>${bn(named(t))} জন · ${bn(generations(t))} প্রজন্ম</p>
           <span class="go">বংশ দেখুন ${ICON.arrow}</span>
         </a>`).join("")}
-        <a class="tree-card new" href="#/add">
+        ${store.isAdmin ? `<a class="tree-card new" href="#/add">
           <span class="plus">+</span>
           <h3>নতুন বংশ যোগ করুন</h3>
-          <p>আপনার পরিবারের তালিকা লিখুন</p>
-        </a>
+          <p>পরিবারের তালিকা লিখুন</p>
+        </a>` : ""}
       </div>
     </section>`;
   wireSearch(trees);
 }
 
-function treePage(t, focus) {
+function treePage(t, focusId, keep) {
   let list = innerWidth < 700, zoom = 1;
   app.innerHTML = `
     <div class="tree-page">
@@ -295,6 +273,7 @@ function treePage(t, focus) {
           <button id="chart">চার্ট</button>
           <button id="list">তালিকা</button>
         </div>
+        ${canEdit(t) ? `<button id="manage" class="btn icon" aria-label="বংশ সম্পাদনা" title="বংশ সম্পাদনা">${ICON.edit}</button>` : ""}
         <button id="print" class="btn icon" aria-label="প্রিন্ট" title="প্রিন্ট">${ICON.print}</button>
       </section>
       ${legend(t)}
@@ -339,81 +318,165 @@ function treePage(t, focus) {
     stage.querySelectorAll(".selected").forEach(e => e.classList.remove("selected"));
   };
 
-  const panel = (p, editing) => {
-    const line = ancestors(p);
-    const person = x => `<button class="chip g${Math.min(x.gen, 9)}" data-go="${x.i}">${esc(label(x))}</button>`;
+  const sheet = html => {
     info.hidden = false;
-    info.innerHTML = `
-      <button class="btn icon close" aria-label="বন্ধ">${ICON.close}</button>
+    info.innerHTML = `<button class="btn icon close" aria-label="বন্ধ">${ICON.close}</button>${html}`;
+    info.querySelector(".close").onclick = close;
+  };
+  const act = name => info.querySelector(`[data-act="${name}"]`);
+
+  // ডাটাবেসে লিখে পাতা নতুন করে আঁকে
+  const save = async (work, focusId) => {
+    const buttons = info.querySelectorAll("button");
+    buttons.forEach(b => { b.disabled = true; });
+    try {
+      await work();
+    } catch (err) {
+      console.error(err);
+      const box = $("error");
+      if (box) box.textContent = "সংরক্ষণ হয়নি। ইন্টারনেট ও অ্যাডমিন লগইন দেখে আবার চেষ্টা করুন।";
+      buttons.forEach(b => { b.disabled = false; });
+      return;
+    }
+    const fresh = trees.find(x => x.id === t.id);
+    if (!fresh) { location.hash = "#/"; return; }
+    const keep = { zoom, x: canvas.scrollLeft, y: canvas.scrollTop };
+    treePage(fresh, focusId, keep);
+  };
+
+  const rebuild = data => {
+    const next = build({ ...data, id: t.id }, t);
+    next.gotPhotos = t.gotPhotos;
+    next.gotPhones = t.gotPhones;
+    for (const p of next.people) { p.photo = next.photos[p.id] || ""; p.phone = next.phones[p.id] || ""; }
+    trees[trees.findIndex(x => x.id === t.id)] = next;
+  };
+  const today = () => new Date().toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
+  const change = async fn => rebuild(await store.updateTree(t.id, d => { fn(d); d.updated = today(); }));
+
+  const panel = p => {
+    const person = x => `<button class="chip g${Math.min(x.gen, 9)}" data-go="${x.i}">${esc(label(x))}</button>`;
+    const line = ancestors(p);
+    sheet(`
       <div class="who">
         ${p.photo ? `<img class="avatar big" src="${esc(p.photo)}" alt="${esc(label(p))} এর ছবি">` : `<span class="avatar big g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
         <h2>${esc(label(p))}</h2>
         <p>${bn(p.gen)} নং প্রজন্ম${p.female ? " · মেয়ে" : ""}</p>
       </div>
-      ${editing ? `
-        <form>
-          <label class="btn wide">${ICON.camera} ছবি বাছাই করুন<input id="file" type="file" accept="image/*" hidden></label>
-          ${p.photo ? `<button type="button" class="link" data-act="nophoto">ছবি সরান</button>` : ""}
-          <label>ফোন নম্বর<input id="phone" type="tel" inputmode="tel" value="${esc(p.phone)}" placeholder="01XXXXXXXXX"></label>
-          <p class="hint">আপলোড করলে ছবি ও নম্বর সবাই দেখতে পাবে। যাঁর তথ্য, তাঁর অনুমতি নিন।</p>
-          <p class="error" id="error" role="alert"></p>
-          <div class="actions"><button class="btn primary">সংরক্ষণ</button><button type="button" class="btn" data-act="cancel">বাতিল</button></div>
-        </form>` : `
-        <div class="actions">
-          ${p.phone ? `<a class="btn primary" href="${esc(telHref(p.phone))}">${ICON.phone} ${esc(p.phone)}</a>` : ""}
-          <button class="btn" data-act="edit">${ICON.edit} ${p.photo || p.phone ? "ছবি / ফোন বদলান" : "ছবি / ফোন যোগ করুন"}</button>
-        </div>
-        ${p.notes.length ? `<ul class="notes">${p.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-        ${line.length ? `<h4>পূর্বপুরুষ</h4><div class="chips">${line.map(person).join("")}</div>` : ""}
-        ${p.children.length ? `<h4>সন্তান (${bn(p.children.length)})</h4><div class="chips">${p.children.map(person).join("")}</div>` : ""}`}`;
-
-    info.querySelector(".close").onclick = close;
+      <div class="actions">
+        ${p.phone ? `<a class="btn primary" href="${esc(telHref(p.phone))}">${ICON.phone} ${esc(p.phone)}</a>` : ""}
+        ${canEdit(t) ? `<button class="btn" data-act="edit">${ICON.edit} সম্পাদনা</button>
+          <button class="btn" data-act="child">+ সন্তান যোগ</button>` : ""}
+      </div>
+      ${p.notes.length ? `<ul class="notes">${p.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      ${line.length ? `<h4>পূর্বপুরুষ</h4><div class="chips">${line.map(person).join("")}</div>` : ""}
+      ${p.children.length ? `<h4>সন্তান (${bn(p.children.length)})</h4><div class="chips">${p.children.map(person).join("")}</div>` : ""}`);
     info.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => show(t.people[b.dataset.go]); });
-    const act = name => info.querySelector(`[data-act="${name}"]`);
-    if (!editing) { act("edit").onclick = () => panel(p, true); return; }
+    if (!canEdit(t)) return;
+    act("edit").onclick = () => form(p);
+    act("child").onclick = () => form(null, p);
+  };
 
-    let photo = p.photo;
+  // p থাকলে সম্পাদনা, না থাকলে parent এর নতুন সন্তান
+  const form = (p, parent) => {
+    const gen = Math.min(p ? p.gen : parent.gen + 1, 9);
+    let photo = p?.photo || "";
+    const face = () => photo ? `<img class="avatar big" src="${esc(photo)}" alt="">`
+      : `<span class="avatar big g${gen}">${esc(p ? initial(p) : "+")}</span>`;
+    sheet(`
+      <div class="who">${face()}<h2>${p ? "সম্পাদনা" : `${esc(label(parent))} এর নতুন সন্তান`}</h2></div>
+      <form>
+        <label>নাম<input id="name" value="${esc(p && !p.unknown ? p.name : "")}" placeholder="নাম অজানা হলে ফাঁকা রাখুন" autocomplete="off"></label>
+        <label class="check"><input id="female" type="checkbox"${p?.female ? " checked" : ""}> মেয়ে</label>
+        <label class="check"><input id="wide" type="checkbox"${p?.wide ? " checked" : ""}> চার্টে সন্তানদের পাশাপাশি দেখান</label>
+        <label>বাড়তি তথ্য (প্রতি লাইনে একটি)<textarea id="notes" rows="3">${esc((p?.notes || []).join("\n"))}</textarea></label>
+        <label>ফোন নম্বর (শুধু অ্যাডমিন দেখবেন)<input id="phone" type="tel" inputmode="tel" value="${esc(p?.phone || "")}"></label>
+        <label class="btn wide">${ICON.camera} ছবি বাছাই করুন<input id="file" type="file" accept="image/*" hidden></label>
+        <button type="button" class="link" data-act="nophoto">ছবি সরান</button>
+        <p class="hint">ছবি সবাই দেখতে পাবে। যাঁর ছবি, তাঁর অনুমতি নিন।</p>
+        <p class="error" id="error" role="alert"></p>
+        <div class="actions">
+          <button class="btn primary">সংরক্ষণ</button>
+          <button type="button" class="btn" data-act="cancel">বাতিল</button>
+          ${p ? `<button type="button" class="btn danger" data-act="delete">মুছে ফেলুন</button>` : ""}
+        </div>
+      </form>`);
     const error = $("error");
-    const preview = () => {
-      const old = info.querySelector(".avatar");
-      const el = document.createElement(photo ? "img" : "span");
-      el.className = `avatar big g${Math.min(p.gen, 9)}`;
-      if (photo) { el.src = photo; el.alt = ""; } else el.textContent = initial(p);
-      old.replaceWith(el);
-    };
+    const preview = () => { info.querySelector(".who .avatar").outerHTML = face(); };
     $("file").onchange = async e => {
       const file = e.target.files[0];
       if (!file) return;
       try { photo = await shrinkPhoto(file); error.textContent = ""; preview(); }
       catch { error.textContent = "ছবিটি খোলা যায়নি। JPG বা PNG ছবি দিন।"; }
     };
-    if (act("nophoto")) act("nophoto").onclick = () => { photo = ""; preview(); };
-    act("cancel").onclick = () => panel(p);
+    act("nophoto").onclick = () => { photo = ""; preview(); };
+    act("cancel").onclick = () => panel(p || parent);
+    if (p) act("delete").onclick = () => {
+      const ids = [];
+      const collect = x => { ids.push(x.id); x.children.forEach(collect); };
+      collect(p);
+      if (ids.length === t.people.length) { error.textContent = "পুরো বংশ মুছতে উপরের বংশ সম্পাদনা বোতাম ব্যবহার করুন।"; return; }
+      if (!confirm(`${label(p)}${ids.length > 1 ? ` এবং বংশের আরও ${bn(ids.length - 1)} জন` : ""} মুছে যাবে। ফেরানো যাবে না। মুছবেন?`)) return;
+      save(async () => {
+        await change(d => {
+          // অন্য ডিভাইসে পরে যোগ হওয়া বংশধরও সাথে যাবে
+          const gone = new Set([p.id]);
+          for (let more = true; more;) {
+            more = false;
+            for (const r of d.people) if (!gone.has(r.id) && gone.has(r.p)) { gone.add(r.id); more = true; }
+          }
+          d.people = d.people.filter(r => !gone.has(r.id));
+        });
+        await store.removePeople(t.id, ids);
+      });
+    };
     info.querySelector("form").onsubmit = e => {
       e.preventDefault();
       const phone = $("phone").value.trim();
-      if (phone && !/^[\d০-৯+\-\s()]{6,20}$/.test(phone)) {
-        error.textContent = "ফোন নম্বরটি ঠিক করে লিখুন।";
-        return;
-      }
-      const before = { phone: p.phone, photo: p.photo };
-      const tree = drafts[t.id] || (drafts[t.id] = {});
-      const old = tree[p.key];
-      Object.assign(p, { phone, photo });
-      if (phone === p.saved.phone && photo === p.saved.photo) delete tree[p.key];
-      else tree[p.key] = { phone, photo };
-      if (!Object.keys(tree).length) delete drafts[t.id];
-      if (!storeDrafts()) {
-        Object.assign(p, before);
-        if (old) tree[p.key] = old; else delete tree[p.key];
-        error.textContent = "এই ডিভাইসে আর জায়গা নেই। আগে ফাইল ডাউনলোড করে আপলোড করুন।";
-        return;
-      }
-      const card = stage.querySelector(`.card[data-i="${p.i}"]`);
-      card.outerHTML = cardHtml(p);
-      stage.querySelector(`.card[data-i="${p.i}"]`).classList.add("selected");
-      draftBar();
-      panel(p);
+      if (phone && !/^[\d০-৯+\-\s()]{6,20}$/.test(phone)) { error.textContent = "ফোন নম্বরটি ঠিক করে লিখুন।"; return; }
+      const id = p ? p.id : newId();
+      const record = {
+        id, p: p ? p.parentId : parent.id,
+        n: $("name").value.trim().normalize("NFC") || "?",
+        f: $("female").checked, w: $("wide").checked,
+        notes: $("notes").value.split("\n").map(s => s.trim()).filter(Boolean)
+      };
+      save(async () => {
+        if (photo !== (p?.photo || "")) { await store.setExtra(t.id, "photos", id, photo); t.photos[id] = photo; }
+        if (phone !== (p?.phone || "")) { await store.setExtra(t.id, "phones", id, phone); t.phones[id] = phone; }
+        await change(d => {
+          const at = d.people.findIndex(r => r.id === id);
+          if (at >= 0) d.people[at] = record;
+          else if (p || !d.people.some(r => r.id === record.p)) throw new Error("missing");
+          else d.people.push(record);
+        });
+      }, id);
+    };
+  };
+
+  const manage = () => {
+    close();
+    sheet(`
+      <div class="who"><h2>বংশ সম্পাদনা</h2></div>
+      <form>
+        <label>বংশের নাম<input id="name" value="${esc(t.title)}" required></label>
+        <p class="error" id="error" role="alert"></p>
+        <div class="actions">
+          <button class="btn primary">সংরক্ষণ</button>
+          <button type="button" class="btn danger" data-act="delete">পুরো বংশ মুছুন</button>
+        </div>
+      </form>`);
+    info.querySelector("form").onsubmit = e => {
+      e.preventDefault();
+      const title = $("name").value.trim();
+      if (title) save(() => change(d => { d.title = title; }));
+    };
+    act("delete").onclick = () => {
+      if (!confirm(`"${t.title}" এর ${bn(t.people.length)} জনের সব তথ্য মুছে যাবে। ফেরানো যাবে না। মুছবেন?`)) return;
+      save(async () => {
+        await store.removeTree(t.id);
+        trees = trees.filter(x => x.id !== t.id);
+      });
     };
   };
 
@@ -442,7 +505,7 @@ function treePage(t, focus) {
     setZoom(Math.min(1, canvas.clientWidth / canvas.scrollWidth));
   };
   $("print").onclick = () => print();
-  wireSearch([t], i => show(t.people[i]));
+  wireSearch([t], id => show(t.people.find(p => p.id === id)));
 
   // মাউস দিয়ে টেনে সরানো
   let drag = null;
@@ -482,8 +545,15 @@ function treePage(t, focus) {
     onafterprint = () => { stage.style.zoom = before; };
   };
 
+  if (canEdit(t)) $("manage").onclick = manage;
   draw();
-  if (t.people[focus]) show(t.people[focus]);
+  if (keep) {
+    setZoom(keep.zoom);
+    canvas.scrollLeft = keep.x;
+    canvas.scrollTop = keep.y;
+  }
+  const focus = t.people.find(p => p.id === focusId);
+  if (focus) show(focus);
 }
 
 function addPage() {
@@ -498,9 +568,9 @@ function addPage() {
       <div class="split">
         <div class="box">
           <label>বংশের নাম<input id="title" value="… এর বংশতালিকা"></label>
-          <label>ইংরেজিতে ছোট নাম (ফাইলের নাম)<input id="slug" value="new-family"></label>
+          <label>ইংরেজিতে ছোট নাম (ঠিকানার জন্য)<input id="slug" value="new-family"></label>
           <label>তালিকা<textarea id="text" rows="14" spellcheck="false"></textarea></label>
-          <button class="btn primary wide" id="save">ফাইল ডাউনলোড করুন</button>
+          <button class="btn primary wide" id="save">বংশ সংরক্ষণ করুন</button>
           <p id="next" class="hint"></p>
         </div>
         <div class="box preview"><h4>প্রিভিউ</h4><div id="canvas"><div id="stage"></div></div></div>
@@ -518,29 +588,122 @@ function addPage() {
     text.setRangeText("  ", text.selectionStart, text.selectionEnd, "end");
     preview();
   };
-  $("save").onclick = () => {
-    const id = $("slug").value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "new-family";
-    download(`${id}.js`, fileText({ id, title: $("title").value.trim() }, text.value));
-    $("next").innerHTML = `এবার <code>${id}.js</code> ফাইলটি <code>data</code> ফোল্ডারে রাখুন, আর <code>index.html</code> এ এই লাইনটি যোগ করুন:<br><code>&lt;script src="data/${id}.js"&gt;&lt;/script&gt;</code>`;
+  $("save").onclick = async () => {
+    const note = $("next"), button = $("save");
+    const id = $("slug").value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    const title = $("title").value.trim();
+    const { records, phones, photos } = toRecords(text.value);
+    if (!id || !title || !records.length) { note.textContent = "বংশের নাম, ইংরেজি ছোট নাম ও তালিকা দিন।"; return; }
+    button.disabled = true;
+    note.textContent = "সংরক্ষণ হচ্ছে…";
+    try {
+      await store.createTree(id, { title, updated: "", people: records });
+      for (const [pid, v] of phones) await store.setExtra(id, "phones", pid, v);
+      for (const [pid, v] of photos) await store.setExtra(id, "photos", pid, v);
+      await loadTrees();
+      location.hash = `#/tree/${id}`;
+    } catch (err) {
+      console.error(err);
+      note.textContent = err.message === "exists" ? "এই ইংরেজি নামে আগেই একটি বংশ আছে। অন্য নাম দিন।" : "সংরক্ষণ হয়নি। ইন্টারনেট ও লগইন দেখে আবার চেষ্টা করুন।";
+      button.disabled = false;
+    }
   };
   preview();
 }
 
-function route() {
+function adminPage() {
+  const waiting = seeds.filter(x => !trees.some(t => t.id === x.id && !t.seed));
+  app.innerHTML = `
+    <section class="page narrow">
+      <div class="box">
+        <h1>অ্যাডমিন</h1>
+        ${store.isAdmin ? `
+          <p>আপনি লগইন করা আছেন। বংশ খুলে যে কারও উপর চাপ দিয়ে সম্পাদনা করুন।</p>
+          ${waiting.length && !offline ? waiting.map(x => `<button class="btn primary wide" data-seed="${esc(x.id)}">"${esc(x.title)}" ডাটাবেসে তুলুন</button>`).join("") : ""}
+          ${offline ? `<p class="error">ডাটাবেস পড়া যাচ্ছে না। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।</p>` : ""}
+          <p class="error" id="error" role="alert"></p>
+          <a class="btn wide" href="#/add">নতুন বংশ যোগ করুন</a>
+          <button class="btn wide" id="logout">লগআউট</button>` : `
+          <form>
+            <label>ইমেইল<input id="email" type="email" autocomplete="username" required></label>
+            <label>পাসওয়ার্ড<input id="password" type="password" autocomplete="current-password" required></label>
+            <p class="error" id="error" role="alert"></p>
+            <button class="btn primary wide">লগইন</button>
+          </form>`}
+      </div>
+    </section>`;
+  const $ = id => document.getElementById(id);
+  if (!store.isAdmin) {
+    app.querySelector("form").onsubmit = async e => {
+      e.preventDefault();
+      $("error").textContent = "";
+      try {
+        await store.login($("email").value.trim(), $("password").value);
+        await loadTrees();
+        route();
+      } catch (err) {
+        console.error(err);
+        $("error").textContent = err.message === "not-admin" ? "এই অ্যাকাউন্টটি অ্যাডমিন নয়।" : "লগইন হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখুন।";
+      }
+    };
+    return;
+  }
+  $("logout").onclick = async () => { await store.logout(); await loadTrees(); route(); };
+  app.querySelectorAll("[data-seed]").forEach(button => {
+    button.onclick = async () => {
+      const x = seeds.find(y => y.id === button.dataset.seed);
+      button.disabled = true;
+      try {
+        await store.createTree(x.id, { title: x.title, updated: x.updated || "", people: x.people });
+        await loadTrees();
+        location.hash = `#/tree/${x.id}`;
+      } catch (err) {
+        console.error(err);
+        $("error").textContent = "তোলা যায়নি। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।";
+        button.disabled = false;
+      }
+    };
+  });
+}
+
+// ডাটাবেস থেকে আনে; না পারলে বা ফাঁকা হলে আগে থেকে রাখা তালিকা
+async function loadTrees() {
+  let rows = [];
+  offline = false;
+  try { rows = await store.listTrees(); }
+  catch (err) { console.error(err); offline = true; }
+  trees = (rows.length ? rows : seeds).map(x => build(x));
+}
+
+async function route() {
   const [, page, id, person] = location.hash.split("/");
   const tree = trees.find(t => t.id === decodeURIComponent(id || ""));
   window.scrollTo(0, 0);
   onbeforeprint = onafterprint = onkeydown = null;
-  draftBar();
-  if (page === "tree" && tree) treePage(tree, person);
-  else if (page === "add") addPage();
+  document.querySelectorAll("nav a").forEach(a => {
+    if (a.hash === "#/add") a.hidden = !store.isAdmin;
+    a.toggleAttribute("aria-current", a.hash === (["add", "admin"].includes(page) ? `#/${page}` : "#/"));
+  });
+  if (page === "tree" && tree) {
+    try { await loadExtras(tree); } catch (err) { console.error(err); }
+    // লোড হতে হতে অন্য পাতায় চলে গেলে আর আঁকবে না
+    if (location.hash.split("/")[2] === id) treePage(tree, person);
+  }
+  else if (page === "add" && store.isAdmin) addPage();
+  else if (page === "admin" || page === "add") adminPage();
   else home();
-  document.querySelectorAll("nav a").forEach(a =>
-    a.toggleAttribute("aria-current", a.hash === (page === "add" ? "#/add" : "#/")));
 }
 
-function start() {
-  applyDrafts();
+async function start() {
+  app.innerHTML = `<p class="loading">লোড হচ্ছে…</p>`;
+  try {
+    await store.init(async () => { await loadTrees(); route(); });
+    await loadTrees();
+  } catch (err) {
+    console.error(err);
+    offline = true;
+    trees = seeds.map(x => build(x));
+  }
   window.onhashchange = route;
   route();
 }
