@@ -215,7 +215,7 @@ function search(query, inTrees) {
   const q = query.trim().normalize("NFC"), low = q.toLowerCase();
   if (!q) return "";
   const hits = inTrees.flatMap(t => t.people
-    .filter(p => !p.unknown && (p.name.includes(q) || enName(p).toLowerCase().includes(low) || p.spouse?.includes(q) || (p.phone && p.phone.includes(q))))
+    .filter(p => !p.unknown && (p.name.includes(q) || enName(p).toLowerCase().includes(low) || p.spouse?.includes(q) || (p.spouse && (p.spouseEn || english(p.spouse) || "").toLowerCase().includes(low)) ||(p.phone && p.phone.includes(q))))
     .map(p => ({ t, p })));
   if (!hits.length) return `<li class="none">${tr("কাউকে পাওয়া যায়নি", "No one found")}</li>`;
   return hits.slice(0, 40).map(({ t, p }) => `
