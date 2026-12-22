@@ -31,6 +31,8 @@ const EN = Object.fromEntries(Object.entries({
   "শাফিন": "Shafin", "মেয়ে": "Daughter", "উষা": "Usha", "লেলিন": "Lelin", "স্টেলিন": "Stalin", "পলিন": "Polin", "বুলু": "Bulu",
   "গিয়াস": "Gias", "হামিদ": "Hamid", "আবুল কাজী": "Abul Kazi",
   "মালেক": "Malek", "খালেক": "Khalek", "কল্পনা": "Kalpona", "বর্ণা": "Borna", "স্বর্ণা": "Sworna", "সোনাভান": "Sonavan", "লিচু": "Lichu",
+  "কুলকান্দি": "Kulkandi", "আমেনা খাতুন": "Amena Khatun", "১. ময়না, ২. রাবু": "1. Moyna, 2. Rabu", "রাবেয়া": "Rabeya",
+  "খোশবু": "Khoshbu", "১. সুফিয়া (?), ২. ফিরোজা (?)": "1. Sufia (?), 2. Firoza (?)",
   "ফটিক গ্রুপ": "Fatik group", "অন্য গ্রুপ (?)": "Another group (?)", "বিন্দু চেয়ারম্যান এর দাদী": "Grandmother of Bindu Chairman",
   "স্ত্রী: কুলকান্দি": "Wife: Kulkandi", "৩ ভাই ও ৪ বোন": "3 brothers and 4 sisters",
   "স্ত্রী: আমেনা খাতুন": "Wife: Amena Khatun", "৫ ছেলে ও ২ মেয়ে": "5 sons and 2 daughters",

@@ -77,11 +77,25 @@ function toRecords(text) {
   };
 }
 
+const SPOUSE = /^(স্ত্রী|স্বামী|wife|husband|spouse)\s*:\s*/i;
+
+// আগের তথ্যে স্ত্রী/স্বামী "বাড়তি তথ্য" এ লেখা থাকলে সেখান থেকে আলাদা করে নেয়
+function splitSpouse(r) {
+  if (r.s !== undefined) return { spouse: r.s, notes: r.notes || [] };
+  const names = [], notes = [];
+  for (const n of r.notes || []) {
+    if (SPOUSE.test(n)) names.push(n.replace(SPOUSE, ""));
+    else if (names.length && /^[২-৯2-9]\./.test(n)) names.push(n);
+    else notes.push(n);
+  }
+  return { spouse: names.join(", "), notes };
+}
+
 // ডাটাবেসের তালিকা থেকে গাছ
 function build(data, old) {
   const byId = {}, roots = [], people = [];
   for (const r of data.people) byId[r.id] = {
-    id: r.id, name: r.n, nameEn: r.e || "", female: r.f, wide: r.w, notes: r.notes || [], unknown: r.n === "?", children: [],
+    id: r.id, name: r.n, nameEn: r.e || "", female: r.f, wide: r.w, ...splitSpouse(r), spouseEn: r.se || "", unknown: r.n === "?", children: [],
     phone: old?.phones[r.id] || "", photo: old?.photos[r.id] || "", parentId: r.p
   };
   for (const r of data.people) {
@@ -123,6 +137,8 @@ const enName = p => p.nameEn || english(p.name) || p.name;
 const label = p => p.unknown ? tr("নাম অজানা", "Unknown") : tr(p.name, enName(p));
 const titleOf = t => tr(t.title, t.titleEn || english(t.title) || t.title);
 const noteText = n => tr(n, english(n) || n);
+const spouseName = p => tr(p.spouse, p.spouseEn || english(p.spouse) || p.spouse);
+const spouseRole = p => p.female ? tr("স্বামী", "Husband") : tr("স্ত্রী", "Wife");
 const generations = t => Math.max(0, ...t.people.map(p => p.gen));
 const ancestors = p => p.parent ? [p.parent, ...ancestors(p.parent)] : [];
 const named = t => t.people.filter(p => !p.unknown).length;
@@ -151,7 +167,8 @@ function cardHtml(p) {
   return `<button class="${cls}" data-i="${p.i}">
     ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : ""}
     <span>
-      <b>${esc(label(p))}${p.female ? '<i title="${tr("মেয়ে", "Daughter")}">♀</i>' : ""}${p.phone ? `<em title="${tr("ফোন নম্বর আছে", "Has a phone number")}">${ICON.phone}</em>` : ""}</b>
+      <b>${esc(label(p))}${p.female ? `<i>${tr("মেয়ে", "Daughter")}</i>` : ""}${p.phone ? `<em title="${tr("ফোন নম্বর আছে", "Has a phone number")}">${ICON.phone}</em>` : ""}</b>
+      ${p.spouse ? `<small>${spouseRole(p)}: ${esc(spouseName(p))}</small>` : ""}
       ${p.notes.map(n => `<small>${esc(noteText(n))}</small>`).join("")}
     </span>
   </button>`;
@@ -173,10 +190,17 @@ function nodeHtml(p, list) {
 const treeHtml = (t, list) =>
   `<ul class="tree ${list ? "col" : "row"}">${t.roots.map(r => nodeHtml(r, list)).join("")}</ul>`;
 
+// শুধু পূর্বপুরুষদের ধারা আর এই ব্যক্তির বংশধর
+function branchOf(t, person) {
+  let node = person;
+  for (let up = person.parent; up; up = up.parent) node = { ...up, children: [node] };
+  return { ...t, roots: [node] };
+}
+
 function legend(t) {
   const names = tr(["১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম+"], ["1", "2", "3", "4", "5", "6", "7", "8", "9+"]);
   return `<div class="legend"><span>${tr("প্রজন্ম", "Generation")}</span>${names.slice(0, generations(t))
-    .map((n, i) => `<span class="chip g${i + 1}">${n}</span>`).join("")}<span>♀ ${tr("মেয়ে", "Daughter")}</span></div>`;
+    .map((n, i) => `<span class="chip g${i + 1}">${n}</span>`).join("")}</div>`;
 }
 
 function setOpen(li, open) {
@@ -191,7 +215,7 @@ function search(query, inTrees) {
   const q = query.trim().normalize("NFC"), low = q.toLowerCase();
   if (!q) return "";
   const hits = inTrees.flatMap(t => t.people
-    .filter(p => !p.unknown && (p.name.includes(q) || enName(p).toLowerCase().includes(low) || (p.phone && p.phone.includes(q))))
+    .filter(p => !p.unknown && (p.name.includes(q) || enName(p).toLowerCase().includes(low) || p.spouse?.includes(q) || (p.phone && p.phone.includes(q))))
     .map(p => ({ t, p })));
   if (!hits.length) return `<li class="none">${tr("কাউকে পাওয়া যায়নি", "No one found")}</li>`;
   return hits.slice(0, 40).map(({ t, p }) => `
@@ -265,7 +289,7 @@ function home() {
 }
 
 function treePage(t, focusId, keep) {
-  let list = innerWidth < 700, zoom = 1;
+  let list = innerWidth < 700, zoom = 1, branch = null;
   app.innerHTML = `
     <div class="tree-page">
       <section class="tree-head">
@@ -284,6 +308,7 @@ function treePage(t, focusId, keep) {
       ${legend(t)}
       <div class="view">
         <div id="canvas"><div id="stage"></div></div>
+        <div id="branch" hidden><span></span><button class="btn">${tr("পুরো বংশ দেখুন", "Show whole family")}</button></div>
         <div class="zoom">
           <button id="in" aria-label="${tr("বড় করুন", "Zoom in")}">+</button>
           <button id="out" aria-label="${tr("ছোট করুন", "Zoom out")}">−</button>
@@ -308,7 +333,9 @@ function treePage(t, focusId, keep) {
   const branches = () => [...stage.querySelectorAll("li")].filter(li => li.querySelector(":scope > ul"));
   const personOf = li => t.people[li.querySelector(":scope > .node > .card").dataset.i];
   const draw = closed => {
-    stage.innerHTML = treeHtml(t, list);
+    stage.innerHTML = treeHtml(branch ? branchOf(t, branch) : t, list);
+    $("branch").hidden = !branch;
+    if (branch) $("branch").querySelector("span").textContent = tr(`${label(branch)} এর শাখা`, `Branch of ${label(branch)}`);
     $("chart").setAttribute("aria-pressed", !list);
     $("list").setAttribute("aria-pressed", list);
     setZoom(1);
@@ -349,7 +376,7 @@ function treePage(t, focusId, keep) {
     const fresh = trees.find(x => x.id === t.id);
     if (!fresh) { location.hash = "#/"; return; }
     const closed = new Set(branches().filter(li => li.classList.contains("closed")).map(li => personOf(li).id));
-    const keep = { zoom, x: canvas.scrollLeft, y: canvas.scrollTop, closed };
+    const keep = { zoom, x: canvas.scrollLeft, y: canvas.scrollTop, closed, branch: branch?.id };
     treePage(fresh, focusId, keep);
   };
 
@@ -363,9 +390,24 @@ function treePage(t, focusId, keep) {
   const today = () => new Date().toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
   const change = async fn => rebuild(await store.updateTree(t.id, d => { fn(d); d.updated = today(); }));
 
+  const share = async (p, button) => {
+    const link = `${location.origin}${location.pathname}${url(t)}/${p.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `${label(p)} · ${titleOf(t)}`, url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        button.textContent = tr("লিংক কপি হয়েছে", "Link copied");
+      }
+    } catch (err) {
+      if (err.name !== "AbortError") prompt(tr("লিংকটি কপি করুন", "Copy this link"), link);
+    }
+  };
+
   const panel = p => {
     const person = x => `<button class="chip g${Math.min(x.gen, 9)}" data-go="${x.i}">${esc(label(x))}</button>`;
-    const line = ancestors(p);
+    const family = (title, html) => html ? `<div class="rel"><h4>${title}</h4><div class="chips">${html}</div></div>` : "";
+    const line = ancestors(p).slice(1);
+    const siblings = p.parent ? p.parent.children.filter(c => c !== p) : [];
     sheet(`
       <div class="who">
         ${p.photo ? `<img class="avatar big" src="${esc(p.photo)}" alt="${esc(label(p))}">` : `<span class="avatar big g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
@@ -374,13 +416,23 @@ function treePage(t, focusId, keep) {
       </div>
       <div class="actions">
         ${p.phone ? `<a class="btn primary" href="${esc(telHref(p.phone))}">${ICON.phone} ${esc(p.phone)}</a>` : ""}
-        ${canEdit(t) ? `<button class="btn" data-act="edit">${ICON.edit} ${tr("সম্পাদনা", "Edit")}</button>
-          <button class="btn" data-act="child">+ ${tr("সন্তান যোগ", "Add child")}</button>` : ""}
+        <div class="pair">
+          <button class="btn" data-act="branch">${tr("এই শাখা দেখুন", "View this branch")}</button>
+          <button class="btn" data-act="share">${tr("শেয়ার", "Share")}</button>
+        </div>
       </div>
+      ${family(p.parent?.female ? tr("মা", "Mother") : tr("বাবা", "Father"), p.parent ? person(p.parent) : "")}
+      ${family(spouseRole(p), p.spouse ? `<span class="chip plain">${esc(spouseName(p))}</span>` : "")}
+      ${family(`${tr("ভাই-বোন", "Siblings")} (${bn(siblings.length)})`, siblings.map(person).join(""))}
+      ${family(`${tr("সন্তান", "Children")} (${bn(p.children.length)})`, p.children.map(person).join(""))}
+      ${family(tr("পূর্বপুরুষ", "Ancestors"), line.map(person).join(""))}
       ${p.notes.length ? `<ul class="notes">${p.notes.map(n => `<li>${esc(noteText(n))}</li>`).join("")}</ul>` : ""}
-      ${line.length ? `<h4>${tr("পূর্বপুরুষ", "Ancestors")}</h4><div class="chips">${line.map(person).join("")}</div>` : ""}
-      ${p.children.length ? `<h4>${tr("সন্তান", "Children")} (${bn(p.children.length)})</h4><div class="chips">${p.children.map(person).join("")}</div>` : ""}`);
+      ${canEdit(t) ? `<div class="pair admin">
+        <button class="btn" data-act="edit">${ICON.edit} ${tr("সম্পাদনা", "Edit")}</button>
+        <button class="btn" data-act="child">+ ${tr("সন্তান যোগ", "Add child")}</button></div>` : ""}`);
     info.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => show(t.people[b.dataset.go]); });
+    act("branch").onclick = () => showBranch(p);
+    act("share").onclick = e => share(p, e.currentTarget);
     if (!canEdit(t)) return;
     act("edit").onclick = () => form(p);
     act("child").onclick = () => form(null, p);
@@ -399,6 +451,8 @@ function treePage(t, focusId, keep) {
         <label>${tr("ইংরেজি নাম", "Name (English)")}<input id="nameEn" value="${esc(p?.nameEn || "")}" placeholder="${esc((p && english(p.name)) || "")}" autocomplete="off"></label>
         <label class="check"><input id="female" type="checkbox"${p?.female ? " checked" : ""}> ${tr("মেয়ে", "Daughter")}</label>
         <label class="check"><input id="wide" type="checkbox"${p?.wide ? " checked" : ""}> ${tr("চার্টে সন্তানদের পাশাপাশি দেখান", "Show children side by side in chart")}</label>
+        <label>${tr("স্ত্রী / স্বামী (একাধিক হলে কমা দিন)", "Spouse (separate several with commas)")}<input id="spouse" value="${esc(p?.spouse || "")}" autocomplete="off"></label>
+        <label>${tr("স্ত্রী / স্বামী (ইংরেজি)", "Spouse (English)")}<input id="spouseEn" value="${esc(p?.spouseEn || "")}" placeholder="${esc((p?.spouse && english(p.spouse)) || "")}" autocomplete="off"></label>
         <label>${tr("বাড়তি তথ্য (প্রতি লাইনে একটি)", "Notes (one per line)")}<textarea id="notes" rows="3">${esc((p?.notes || []).join("\n"))}</textarea></label>
         <label>${tr("ফোন নম্বর (শুধু অ্যাডমিন দেখবেন)", "Phone number (admin only)")}<input id="phone" type="tel" inputmode="tel" value="${esc(p?.phone || "")}"></label>
         <label class="btn wide">${ICON.camera} ${tr("ছবি বাছাই করুন", "Choose a photo")}<input id="file" type="file" accept="image/*" hidden></label>
@@ -451,6 +505,7 @@ function treePage(t, focusId, keep) {
         id, p: p ? p.parentId : parent.id,
         n: $("name").value.trim().normalize("NFC") || "?",
         e: $("nameEn").value.trim(),
+        s: $("spouse").value.trim().normalize("NFC"), se: $("spouseEn").value.trim(),
         f: $("female").checked, w: $("wide").checked,
         notes: $("notes").value.split("\n").map(s => s.trim()).filter(Boolean)
       };
@@ -495,8 +550,25 @@ function treePage(t, focusId, keep) {
     };
   };
 
+  function showBranch(p) {
+    branch = p;
+    close();
+    draw();
+    const card = stage.querySelector(`.card[data-i="${p.i}"]`);
+    card.classList.add("selected");
+    card.scrollIntoView({ block: "center", inline: "center" });
+  }
+  $("branch").querySelector("button").onclick = () => {
+    const p = branch;
+    branch = null;
+    draw();
+    show(p);
+  };
+
   function show(p) {
     close();
+    // শাখার বাইরের কাউকে খুঁজলে পুরো বংশে ফিরে যায়
+    if (!stage.querySelector(`.card[data-i="${p.i}"]`)) { branch = null; draw(); }
     const card = stage.querySelector(`.card[data-i="${p.i}"]`);
     for (let li = card.closest("li"); li; li = li.parentElement.closest("li")) setOpen(li, true);
     card.classList.add("selected");
@@ -509,7 +581,9 @@ function treePage(t, focusId, keep) {
     if (toggle) {
       const li = toggle.closest("li");
       const before = toggle.getBoundingClientRect();
-      setOpen(li, li.classList.contains("closed"));
+      const opening = li.classList.contains("closed");
+      setOpen(li, opening);
+      li.querySelector(":scope > ul").classList.toggle("opening", opening);
       // চাপা বোতামটি পর্দার একই জায়গায় থাকে
       const after = toggle.getBoundingClientRect();
       canvas.scrollLeft += after.left - before.left;
@@ -568,6 +642,7 @@ function treePage(t, focusId, keep) {
   };
 
   if (canEdit(t)) $("manage").onclick = manage;
+  branch = t.people.find(p => p.id === keep?.branch) || null;
   draw(keep?.closed);
   if (keep) {
     setZoom(keep.zoom);
@@ -747,7 +822,7 @@ function setLang(next) {
 async function start() {
   document.querySelectorAll("[data-lang]").forEach(b => { b.onclick = () => setLang(b.dataset.lang); });
   applyLang();
-  app.innerHTML = `<p class="loading">${tr("লোড হচ্ছে…", "Loading…")}</p>`;
+  app.innerHTML = `<div class="loading" role="status" aria-label="${tr("লোড হচ্ছে…", "Loading…")}"><i></i><i></i><div><i></i><i></i><i></i></div></div>`;
   try {
     await store.init(async () => { await loadTrees(); route(); });
     await loadTrees();
