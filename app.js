@@ -253,6 +253,26 @@ function wireSearch(inTrees, pick) {
 
 /* ---------- পাতাগুলো ---------- */
 
+// গ্রামের ছবি বদলাতে: ছবিটি এই ফোল্ডারে রেখে নিচের নামটি বদলান
+const VILLAGE_PHOTO = "village.svg";
+
+const aboutVillage = () => `
+  <section class="page about">
+    <img src="${VILLAGE_PHOTO}" alt="${tr("রৌহাদহ গ্রাম", "Rowhadaha village")}">
+    <div>
+      <h2>${tr("আমাদের গ্রাম", "Our village")}</h2>
+      <p>${tr("রৌহাদহ বগুড়া জেলার সারিয়াকান্দি উপজেলার কামালপুর ইউনিয়নের একটি গ্রাম। যমুনা নদীর পাড়ের এই গ্রামে আছে নদীর ঘাট আর স্থানীয় বাজার।",
+        "Rowhadaha is a village in Kamalpur Union, Sariakandi Upazila, Bogura District. It lies beside the Jamuna River, with a river ghat and a local bazaar.")}</p>
+      <p>${tr("কৃষি আর নদীর মাছ ধরা এখানকার মানুষের জীবিকার বড় অংশ। ধান, পাট, গম, সরিষা ও শাকসবজি চাষ হয়। বর্ষায় বন্যা ও নদীভাঙনের সাথে লড়াই করেই গ্রামের মানুষ টিকে আছেন।",
+        "Farming and river fishing are a large part of village life, with paddy, jute, wheat, mustard and vegetables grown here. In the monsoon, people live with floods and riverbank erosion.")}</p>
+      <dl>
+        <div><dt>${tr("ইউনিয়ন", "Union")}</dt><dd>${tr("কামালপুর", "Kamalpur")}</dd></div>
+        <div><dt>${tr("উপজেলা", "Upazila")}</dt><dd>${tr("সারিয়াকান্দি", "Sariakandi")}</dd></div>
+        <div><dt>${tr("জেলা", "District")}</dt><dd>${tr("বগুড়া", "Bogura")}</dd></div>
+      </dl>
+    </div>
+  </section>`;
+
 function home() {
   const total = trees.reduce((n, t) => n + named(t), 0);
   const most = Math.max(0, ...trees.map(generations));
@@ -269,6 +289,7 @@ function home() {
         <div><dt>${tr("প্রজন্ম", "Generations")}</dt><dd>${bn(most)}</dd></div>
       </dl>
     </section>
+    ${aboutVillage()}
     <section class="page">
       <h2>${tr("সব বংশতালিকা", "All family trees")}</h2>
       <div class="cards">${trees.map(t => `

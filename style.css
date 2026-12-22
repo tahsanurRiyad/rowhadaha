@@ -249,3 +249,14 @@ li > ul.col > li:last-child::before { bottom: auto; height: 25px; }
   .view #canvas { position: static; overflow: visible; padding: 0; background: none; }
   .card { box-shadow: none; }
 }
+
+/* গ্রাম পরিচিতি */
+.about { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 4vw, 40px); align-items: center; padding-bottom: 8px; }
+.about img { width: 100%; aspect-ratio: 800 / 520; object-fit: cover; border-radius: var(--radius); box-shadow: var(--shadow); }
+.about h2 { margin-top: 0; color: var(--brand); }
+.about p { color: var(--muted); }
+.about dl { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
+.about dl div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 14px; }
+.about dt { font-size: .8rem; color: var(--muted); }
+.about dd { margin: 0; font-weight: 700; }
+@media (max-width: 700px) { .about { grid-template-columns: 1fr; } }
