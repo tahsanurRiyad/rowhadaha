@@ -17,16 +17,21 @@
   <header class="top">
     <a class="brand" href="#/">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 8v8M8 24v-8h16v8"/><circle cx="16" cy="8" r="3.5"/><circle cx="8" cy="24" r="3.5"/><circle cx="24" cy="24" r="3.5"/></svg>
-      <span>রৌহাদহ <small>বংশতালিকা</small></span>
+      <span class="brand-text"><span data-bn="রৌহাদহ" data-en="Rowhadaha">রৌহাদহ</span> <small data-bn="বংশতালিকা" data-en="Family Trees">বংশতালিকা</small></span>
     </a>
     <nav>
-      <a href="#/">সব বংশ</a>
-      <a href="#/add" hidden>নতুন বংশ</a>
-      <a href="#/admin">অ্যাডমিন</a>
+      <a href="#/" data-bn="সব বংশ" data-en="Families">সব বংশ</a>
+      <a href="#/add" data-bn="নতুন বংশ" data-en="Add" hidden>নতুন বংশ</a>
+      <a href="#/admin" data-bn="অ্যাডমিন" data-en="Admin">অ্যাডমিন</a>
     </nav>
+    <div class="lang" role="group" aria-label="ভাষা / Language">
+      <button type="button" data-lang="bn">বাং</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
   </header>
   <main id="app"></main>
 
+  <script src="i18n.js"></script>
   <script src="db.js"></script>
   <script src="app.js"></script>
   <!-- ডাটাবেস ফাঁকা থাকলে বা সংযোগ না হলে এই তালিকা দেখানো হয় -->

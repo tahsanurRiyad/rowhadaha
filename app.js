@@ -1,5 +1,5 @@
 const app = document.getElementById("app");
-const bn = n => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+const bn = n => lang === "en" ? String(n) : String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const canEdit = t => store.isAdmin && !t.seed;
 const url = t => `#/tree/${encodeURIComponent(t.id)}`;
@@ -20,6 +20,7 @@ const ICON = {
 
 const PHONE = /^(ফোন|phone)\s*:\s*/i;
 const PHOTO = /^(ছবি|photo)\s*:\s*/i;
+const NAME_EN = /^(ইংরেজি|en)\s*:\s*/i;
 
 function parseTree(text) {
   const roots = [], people = [], stack = [], seen = {};
@@ -28,11 +29,12 @@ function parseTree(text) {
     if (!raw.trim()) return;
     const indent = raw.replace(/\t/g, "  ").match(/^ */)[0].length;
     let [name, ...extra] = raw.split("|").map(s => s.trim().normalize("NFC"));
-    let wide = false, female = false, phone = "", photo = "", m;
+    let wide = false, female = false, phone = "", photo = "", nameEn = "", m;
     const notes = [];
     for (const x of extra) {
       if (PHONE.test(x)) phone = x.replace(PHONE, "");
       else if (PHOTO.test(x)) photo = x.replace(PHOTO, "");
+      else if (NAME_EN.test(x)) nameEn = x.replace(NAME_EN, "");
       else if (x) notes.push(x);
     }
     while ((m = name.match(/\s*([*>])$/))) {
@@ -45,7 +47,7 @@ function parseTree(text) {
     const path = `${parent ? parent.key : ""}/${name}`;
     seen[path] = (seen[path] || 0) + 1;
     const person = {
-      i: people.length, line, key: `${path}#${seen[path]}`, name, notes, female, wide, parent,
+      i: people.length, line, key: `${path}#${seen[path]}`, name, nameEn, notes, female, wide, parent,
       phone, photo, saved: { phone, photo },
       unknown: name === "?", gen: parent ? parent.gen + 1 : 1, children: []
     };
@@ -68,7 +70,7 @@ function toRecords(text) {
   const { people } = parseTree(text), ids = people.map(newId);
   return {
     records: people.map((p, i) => ({
-      id: ids[i], p: p.parent ? ids[p.parent.i] : "", n: p.name, f: p.female, w: p.wide, notes: p.notes
+      id: ids[i], p: p.parent ? ids[p.parent.i] : "", n: p.name, e: p.nameEn, f: p.female, w: p.wide, notes: p.notes
     })),
     phones: people.flatMap((p, i) => p.phone ? [[ids[i], p.phone]] : []),
     photos: people.flatMap((p, i) => p.photo ? [[ids[i], p.photo]] : [])
@@ -79,7 +81,7 @@ function toRecords(text) {
 function build(data, old) {
   const byId = {}, roots = [], people = [];
   for (const r of data.people) byId[r.id] = {
-    id: r.id, name: r.n, female: r.f, wide: r.w, notes: r.notes || [], unknown: r.n === "?", children: [],
+    id: r.id, name: r.n, nameEn: r.e || "", female: r.f, wide: r.w, notes: r.notes || [], unknown: r.n === "?", children: [],
     phone: old?.phones[r.id] || "", photo: old?.photos[r.id] || "", parentId: r.p
   };
   for (const r of data.people) {
@@ -95,7 +97,7 @@ function build(data, old) {
   };
   roots.forEach(r => walk(r, 1));
   return {
-    id: data.id, title: data.title, updated: data.updated || "", seed: data.seed,
+    id: data.id, title: data.title, titleEn: data.titleEn || "", updated: data.updated || "", seed: data.seed,
     records: data.people, roots, people,
     photos: old?.photos || {}, phones: old?.phones || {}
   };
@@ -117,11 +119,14 @@ async function loadExtras(t) {
   }
 }
 
-const label = p => p.unknown ? "নাম অজানা" : p.name;
+const enName = p => p.nameEn || english(p.name) || p.name;
+const label = p => p.unknown ? tr("নাম অজানা", "Unknown") : tr(p.name, enName(p));
+const titleOf = t => tr(t.title, t.titleEn || english(t.title) || t.title);
+const noteText = n => tr(n, english(n) || n);
 const generations = t => Math.max(0, ...t.people.map(p => p.gen));
 const ancestors = p => p.parent ? [p.parent, ...ancestors(p.parent)] : [];
 const named = t => t.people.filter(p => !p.unknown).length;
-const initial = p => p.unknown ? "?" : [...new Intl.Segmenter("bn").segment(p.name)][0].segment;
+const initial = p => p.unknown ? "?" : [...new Intl.Segmenter("bn").segment(label(p))][0].segment;
 const telHref = s => "tel:" + s.replace(/[০-৯]/g, d => "০১২৩৪৫৬৭৮৯".indexOf(d)).replace(/[^\d+]/g, "");
 
 /* ---------- ছবি ---------- */
@@ -146,8 +151,8 @@ function cardHtml(p) {
   return `<button class="${cls}" data-i="${p.i}">
     ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : ""}
     <span>
-      <b>${esc(label(p))}${p.female ? '<i title="মেয়ে">♀</i>' : ""}${p.phone ? `<em title="ফোন নম্বর আছে">${ICON.phone}</em>` : ""}</b>
-      ${p.notes.map(n => `<small>${esc(n)}</small>`).join("")}
+      <b>${esc(label(p))}${p.female ? '<i title="${tr("মেয়ে", "Daughter")}">♀</i>' : ""}${p.phone ? `<em title="${tr("ফোন নম্বর আছে", "Has a phone number")}">${ICON.phone}</em>` : ""}</b>
+      ${p.notes.map(n => `<small>${esc(noteText(n))}</small>`).join("")}
     </span>
   </button>`;
 }
@@ -159,7 +164,7 @@ function nodeHtml(p, list) {
   return `<li>
     <div class="node">
       ${cardHtml(p)}
-      ${kids ? `<button class="toggle" aria-label="সন্তান দেখান বা লুকান" aria-expanded="true">−</button>` : ""}
+      ${kids ? `<button class="toggle" aria-label="${tr("সন্তান দেখান বা লুকান", "Show or hide children")}" aria-expanded="true">−</button>` : ""}
     </div>
     ${kids ? `<ul class="${row ? "row" : "col"}">${p.children.map(c => nodeHtml(c, list)).join("")}</ul>` : ""}
   </li>`;
@@ -169,9 +174,9 @@ const treeHtml = (t, list) =>
   `<ul class="tree ${list ? "col" : "row"}">${t.roots.map(r => nodeHtml(r, list)).join("")}</ul>`;
 
 function legend(t) {
-  const names = ["১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম+"];
-  return `<div class="legend"><span>প্রজন্ম</span>${names.slice(0, generations(t))
-    .map((n, i) => `<span class="chip g${i + 1}">${n}</span>`).join("")}<span>♀ মেয়ে</span></div>`;
+  const names = tr(["১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম+"], ["1", "2", "3", "4", "5", "6", "7", "8", "9+"]);
+  return `<div class="legend"><span>${tr("প্রজন্ম", "Generation")}</span>${names.slice(0, generations(t))
+    .map((n, i) => `<span class="chip g${i + 1}">${n}</span>`).join("")}<span>♀ ${tr("মেয়ে", "Daughter")}</span></div>`;
 }
 
 function setOpen(li, open) {
@@ -183,17 +188,17 @@ function setOpen(li, open) {
 /* ---------- খোঁজা ---------- */
 
 function search(query, inTrees) {
-  const q = query.trim().normalize("NFC");
+  const q = query.trim().normalize("NFC"), low = q.toLowerCase();
   if (!q) return "";
   const hits = inTrees.flatMap(t => t.people
-    .filter(p => !p.unknown && (p.name.includes(q) || (p.phone && p.phone.includes(q))))
+    .filter(p => !p.unknown && (p.name.includes(q) || enName(p).toLowerCase().includes(low) || (p.phone && p.phone.includes(q))))
     .map(p => ({ t, p })));
-  if (!hits.length) return "<li class='none'>কাউকে পাওয়া যায়নি</li>";
+  if (!hits.length) return `<li class="none">${tr("কাউকে পাওয়া যায়নি", "No one found")}</li>`;
   return hits.slice(0, 40).map(({ t, p }) => `
     <li><a href="${url(t)}/${p.id}">
       ${p.photo ? `<img class="avatar" src="${esc(p.photo)}" alt="">` : `<span class="avatar g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
-      <span><b>${esc(p.name)}</b>
-      <small>${p.parent ? esc(label(p.parent)) + " এর সন্তান · " : ""}${esc(t.title)}</small></span>
+      <span><b>${esc(label(p))}</b>
+      <small>${p.parent ? esc(tr(`${label(p.parent)} এর সন্তান`, `Child of ${label(p.parent)}`)) + " · " : ""}${esc(titleOf(t))}</small></span>
     </a></li>`).join("");
 }
 
@@ -228,31 +233,31 @@ function home() {
   const total = trees.reduce((n, t) => n + named(t), 0);
   const most = Math.max(0, ...trees.map(generations));
   app.innerHTML = `
-    ${offline ? `<p class="notice">ডাটাবেসের সাথে সংযোগ হয়নি। আগে থেকে রাখা তালিকা দেখানো হচ্ছে।</p>` : ""}
+    ${offline ? `<p class="notice">${tr("ডাটাবেসের সাথে সংযোগ হয়নি। আগে থেকে রাখা তালিকা দেখানো হচ্ছে।", "Could not reach the database. Showing the saved copy.")}</p>` : ""}
     <section class="hero">
-      <p class="eyebrow">রৌহাদহ গ্রাম</p>
-      <h1>আমাদের শিকড়, আমাদের পরিচয়</h1>
-      <p>গ্রামের পরিবারগুলোর বংশধারা এক জায়গায়। নাম লিখে খুঁজুন, বা একটি বংশ খুলে দেখুন।</p>
-      ${searchBox("নাম লিখে খুঁজুন…")}
+      <p class="eyebrow">${tr("রৌহাদহ গ্রাম", "Rowhadaha Village")}</p>
+      <h1>${tr("আমাদের শিকড়, আমাদের পরিচয়", "Our roots, our identity")}</h1>
+      <p>${tr("গ্রামের পরিবারগুলোর বংশধারা এক জায়গায়। নাম লিখে খুঁজুন, বা একটি বংশ খুলে দেখুন।", "The family lines of our village in one place. Search a name, or open a family tree.")}</p>
+      ${searchBox(tr("নাম লিখে খুঁজুন…", "Search by name…"))}
       <dl class="stats">
-        <div><dt>বংশ</dt><dd>${bn(trees.length)}</dd></div>
-        <div><dt>মানুষ</dt><dd>${bn(total)}</dd></div>
-        <div><dt>প্রজন্ম</dt><dd>${bn(most)}</dd></div>
+        <div><dt>${tr("বংশ", "Families")}</dt><dd>${bn(trees.length)}</dd></div>
+        <div><dt>${tr("মানুষ", "People")}</dt><dd>${bn(total)}</dd></div>
+        <div><dt>${tr("প্রজন্ম", "Generations")}</dt><dd>${bn(most)}</dd></div>
       </dl>
     </section>
     <section class="page">
-      <h2>সব বংশতালিকা</h2>
+      <h2>${tr("সব বংশতালিকা", "All family trees")}</h2>
       <div class="cards">${trees.map(t => `
         <a class="tree-card" href="${url(t)}">
           <span class="bar">${Array.from({ length: Math.min(generations(t), 9) }, (_, i) => `<i class="g${i + 1}"></i>`).join("")}</span>
-          <h3>${esc(t.title)}</h3>
-          <p>${bn(named(t))} জন · ${bn(generations(t))} প্রজন্ম</p>
-          <span class="go">বংশ দেখুন ${ICON.arrow}</span>
+          <h3>${esc(titleOf(t))}</h3>
+          <p>${bn(named(t))} ${tr("জন", "people")} · ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}</p>
+          <span class="go">${tr("বংশ দেখুন", "View tree")} ${ICON.arrow}</span>
         </a>`).join("")}
         ${store.isAdmin ? `<a class="tree-card new" href="#/add">
           <span class="plus">+</span>
-          <h3>নতুন বংশ যোগ করুন</h3>
-          <p>পরিবারের তালিকা লিখুন</p>
+          <h3>${tr("নতুন বংশ যোগ করুন", "Add a new family")}</h3>
+          <p>${tr("পরিবারের তালিকা লিখুন", "Type the family list")}</p>
         </a>` : ""}
       </div>
     </section>`;
@@ -265,24 +270,24 @@ function treePage(t, focusId, keep) {
     <div class="tree-page">
       <section class="tree-head">
         <div class="title">
-          <h1>${esc(t.title)}</h1>
-          <p>${bn(named(t))} জন · ${bn(generations(t))} প্রজন্ম</p>
+          <h1>${esc(titleOf(t))}</h1>
+          <p>${bn(named(t))} ${tr("জন", "people")} · ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}</p>
         </div>
-        ${searchBox("এই বংশে খুঁজুন…")}
-        <div class="seg" role="group" aria-label="দেখার ধরন">
-          <button id="chart">চার্ট</button>
-          <button id="list">তালিকা</button>
+        ${searchBox(tr("এই বংশে খুঁজুন…", "Search this family…"))}
+        <div class="seg" role="group" aria-label="${tr("দেখার ধরন", "View")}">
+          <button id="chart">${tr("চার্ট", "Chart")}</button>
+          <button id="list">${tr("তালিকা", "List")}</button>
         </div>
-        ${canEdit(t) ? `<button id="manage" class="btn icon" aria-label="বংশ সম্পাদনা" title="বংশ সম্পাদনা">${ICON.edit}</button>` : ""}
-        <button id="print" class="btn icon" aria-label="প্রিন্ট" title="প্রিন্ট">${ICON.print}</button>
+        ${canEdit(t) ? `<button id="manage" class="btn icon" aria-label="${tr("বংশ সম্পাদনা", "Edit family")}" title="${tr("বংশ সম্পাদনা", "Edit family")}">${ICON.edit}</button>` : ""}
+        <button id="print" class="btn icon" aria-label="${tr("প্রিন্ট", "Print")}" title="${tr("প্রিন্ট", "Print")}">${ICON.print}</button>
       </section>
       ${legend(t)}
       <div class="view">
         <div id="canvas"><div id="stage"></div></div>
         <div class="zoom">
-          <button id="in" aria-label="বড় করুন">+</button>
-          <button id="out" aria-label="ছোট করুন">−</button>
-          <button id="fit" aria-label="পুরোটা দেখুন" title="পুরোটা দেখুন">${ICON.fit}</button>
+          <button id="in" aria-label="${tr("বড় করুন", "Zoom in")}">+</button>
+          <button id="out" aria-label="${tr("ছোট করুন", "Zoom out")}">−</button>
+          <button id="fit" aria-label="${tr("পুরোটা দেখুন", "Fit to screen")}" title="${tr("পুরোটা দেখুন", "Fit to screen")}">${ICON.fit}</button>
         </div>
       </div>
     </div>
@@ -320,7 +325,7 @@ function treePage(t, focusId, keep) {
 
   const sheet = html => {
     info.hidden = false;
-    info.innerHTML = `<button class="btn icon close" aria-label="বন্ধ">${ICON.close}</button>${html}`;
+    info.innerHTML = `<button class="btn icon close" aria-label="${tr("বন্ধ", "Close")}">${ICON.close}</button>${html}`;
     info.querySelector(".close").onclick = close;
   };
   const act = name => info.querySelector(`[data-act="${name}"]`);
@@ -334,7 +339,7 @@ function treePage(t, focusId, keep) {
     } catch (err) {
       console.error(err);
       const box = $("error");
-      if (box) box.textContent = "সংরক্ষণ হয়নি। ইন্টারনেট ও অ্যাডমিন লগইন দেখে আবার চেষ্টা করুন।";
+      if (box) box.textContent = tr("সংরক্ষণ হয়নি। ইন্টারনেট ও অ্যাডমিন লগইন দেখে আবার চেষ্টা করুন।", "Not saved. Check your internet and admin login, then try again.");
       buttons.forEach(b => { b.disabled = false; });
       return;
     }
@@ -359,18 +364,18 @@ function treePage(t, focusId, keep) {
     const line = ancestors(p);
     sheet(`
       <div class="who">
-        ${p.photo ? `<img class="avatar big" src="${esc(p.photo)}" alt="${esc(label(p))} এর ছবি">` : `<span class="avatar big g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
+        ${p.photo ? `<img class="avatar big" src="${esc(p.photo)}" alt="${esc(label(p))}">` : `<span class="avatar big g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
         <h2>${esc(label(p))}</h2>
-        <p>${bn(p.gen)} নং প্রজন্ম${p.female ? " · মেয়ে" : ""}</p>
+        <p>${tr(`${bn(p.gen)} নং প্রজন্ম`, `Generation ${p.gen}`)}${p.female ? ` · ${tr("মেয়ে", "Daughter")}` : ""}</p>
       </div>
       <div class="actions">
         ${p.phone ? `<a class="btn primary" href="${esc(telHref(p.phone))}">${ICON.phone} ${esc(p.phone)}</a>` : ""}
-        ${canEdit(t) ? `<button class="btn" data-act="edit">${ICON.edit} সম্পাদনা</button>
-          <button class="btn" data-act="child">+ সন্তান যোগ</button>` : ""}
+        ${canEdit(t) ? `<button class="btn" data-act="edit">${ICON.edit} ${tr("সম্পাদনা", "Edit")}</button>
+          <button class="btn" data-act="child">+ ${tr("সন্তান যোগ", "Add child")}</button>` : ""}
       </div>
-      ${p.notes.length ? `<ul class="notes">${p.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-      ${line.length ? `<h4>পূর্বপুরুষ</h4><div class="chips">${line.map(person).join("")}</div>` : ""}
-      ${p.children.length ? `<h4>সন্তান (${bn(p.children.length)})</h4><div class="chips">${p.children.map(person).join("")}</div>` : ""}`);
+      ${p.notes.length ? `<ul class="notes">${p.notes.map(n => `<li>${esc(noteText(n))}</li>`).join("")}</ul>` : ""}
+      ${line.length ? `<h4>${tr("পূর্বপুরুষ", "Ancestors")}</h4><div class="chips">${line.map(person).join("")}</div>` : ""}
+      ${p.children.length ? `<h4>${tr("সন্তান", "Children")} (${bn(p.children.length)})</h4><div class="chips">${p.children.map(person).join("")}</div>` : ""}`);
     info.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => show(t.people[b.dataset.go]); });
     if (!canEdit(t)) return;
     act("edit").onclick = () => form(p);
@@ -384,21 +389,22 @@ function treePage(t, focusId, keep) {
     const face = () => photo ? `<img class="avatar big" src="${esc(photo)}" alt="">`
       : `<span class="avatar big g${gen}">${esc(p ? initial(p) : "+")}</span>`;
     sheet(`
-      <div class="who">${face()}<h2>${p ? "সম্পাদনা" : `${esc(label(parent))} এর নতুন সন্তান`}</h2></div>
+      <div class="who">${face()}<h2>${p ? tr("সম্পাদনা", "Edit") : esc(tr(`${label(parent)} এর নতুন সন্তান`, `New child of ${label(parent)}`))}</h2></div>
       <form>
-        <label>নাম<input id="name" value="${esc(p && !p.unknown ? p.name : "")}" placeholder="নাম অজানা হলে ফাঁকা রাখুন" autocomplete="off"></label>
-        <label class="check"><input id="female" type="checkbox"${p?.female ? " checked" : ""}> মেয়ে</label>
-        <label class="check"><input id="wide" type="checkbox"${p?.wide ? " checked" : ""}> চার্টে সন্তানদের পাশাপাশি দেখান</label>
-        <label>বাড়তি তথ্য (প্রতি লাইনে একটি)<textarea id="notes" rows="3">${esc((p?.notes || []).join("\n"))}</textarea></label>
-        <label>ফোন নম্বর (শুধু অ্যাডমিন দেখবেন)<input id="phone" type="tel" inputmode="tel" value="${esc(p?.phone || "")}"></label>
-        <label class="btn wide">${ICON.camera} ছবি বাছাই করুন<input id="file" type="file" accept="image/*" hidden></label>
-        <button type="button" class="link" data-act="nophoto">ছবি সরান</button>
-        <p class="hint">ছবি সবাই দেখতে পাবে। যাঁর ছবি, তাঁর অনুমতি নিন।</p>
+        <label>${tr("নাম (বাংলা)", "Name (Bangla)")}<input id="name" value="${esc(p && !p.unknown ? p.name : "")}" placeholder="${tr("নাম অজানা হলে ফাঁকা রাখুন", "Leave empty if unknown")}" autocomplete="off"></label>
+        <label>${tr("ইংরেজি নাম", "Name (English)")}<input id="nameEn" value="${esc(p?.nameEn || "")}" placeholder="${esc((p && english(p.name)) || "")}" autocomplete="off"></label>
+        <label class="check"><input id="female" type="checkbox"${p?.female ? " checked" : ""}> ${tr("মেয়ে", "Daughter")}</label>
+        <label class="check"><input id="wide" type="checkbox"${p?.wide ? " checked" : ""}> ${tr("চার্টে সন্তানদের পাশাপাশি দেখান", "Show children side by side in chart")}</label>
+        <label>${tr("বাড়তি তথ্য (প্রতি লাইনে একটি)", "Notes (one per line)")}<textarea id="notes" rows="3">${esc((p?.notes || []).join("\n"))}</textarea></label>
+        <label>${tr("ফোন নম্বর (শুধু অ্যাডমিন দেখবেন)", "Phone number (admin only)")}<input id="phone" type="tel" inputmode="tel" value="${esc(p?.phone || "")}"></label>
+        <label class="btn wide">${ICON.camera} ${tr("ছবি বাছাই করুন", "Choose a photo")}<input id="file" type="file" accept="image/*" hidden></label>
+        <button type="button" class="link" data-act="nophoto">${tr("ছবি সরান", "Remove photo")}</button>
+        <p class="hint">${tr("ছবি সবাই দেখতে পাবে। যাঁর ছবি, তাঁর অনুমতি নিন।", "Everyone can see photos. Ask the person first.")}</p>
         <p class="error" id="error" role="alert"></p>
         <div class="actions">
-          <button class="btn primary">সংরক্ষণ</button>
-          <button type="button" class="btn" data-act="cancel">বাতিল</button>
-          ${p ? `<button type="button" class="btn danger" data-act="delete">মুছে ফেলুন</button>` : ""}
+          <button class="btn primary">${tr("সংরক্ষণ", "Save")}</button>
+          <button type="button" class="btn" data-act="cancel">${tr("বাতিল", "Cancel")}</button>
+          ${p ? `<button type="button" class="btn danger" data-act="delete">${tr("মুছে ফেলুন", "Delete")}</button>` : ""}
         </div>
       </form>`);
     const error = $("error");
@@ -407,7 +413,7 @@ function treePage(t, focusId, keep) {
       const file = e.target.files[0];
       if (!file) return;
       try { photo = await shrinkPhoto(file); error.textContent = ""; preview(); }
-      catch { error.textContent = "ছবিটি খোলা যায়নি। JPG বা PNG ছবি দিন।"; }
+      catch { error.textContent = tr("ছবিটি খোলা যায়নি। JPG বা PNG ছবি দিন।", "Could not open the photo. Use a JPG or PNG."); }
     };
     act("nophoto").onclick = () => { photo = ""; preview(); };
     act("cancel").onclick = () => panel(p || parent);
@@ -415,8 +421,10 @@ function treePage(t, focusId, keep) {
       const ids = [];
       const collect = x => { ids.push(x.id); x.children.forEach(collect); };
       collect(p);
-      if (ids.length === t.people.length) { error.textContent = "পুরো বংশ মুছতে উপরের বংশ সম্পাদনা বোতাম ব্যবহার করুন।"; return; }
-      if (!confirm(`${label(p)}${ids.length > 1 ? ` এবং বংশের আরও ${bn(ids.length - 1)} জন` : ""} মুছে যাবে। ফেরানো যাবে না। মুছবেন?`)) return;
+      if (ids.length === t.people.length) { error.textContent = tr("পুরো বংশ মুছতে উপরের বংশ সম্পাদনা বোতাম ব্যবহার করুন।", "To delete the whole family, use the edit family button above."); return; }
+      const more = ids.length - 1;
+      if (!confirm(tr(`${label(p)}${more ? ` এবং বংশের আরও ${bn(more)} জন` : ""} মুছে যাবে। ফেরানো যাবে না। মুছবেন?`,
+        `${label(p)}${more ? ` and ${more} descendant(s)` : ""} will be deleted. This cannot be undone. Delete?`))) return;
       save(async () => {
         await change(d => {
           // অন্য ডিভাইসে পরে যোগ হওয়া বংশধরও সাথে যাবে
@@ -433,11 +441,12 @@ function treePage(t, focusId, keep) {
     info.querySelector("form").onsubmit = e => {
       e.preventDefault();
       const phone = $("phone").value.trim();
-      if (phone && !/^[\d০-৯+\-\s()]{6,20}$/.test(phone)) { error.textContent = "ফোন নম্বরটি ঠিক করে লিখুন।"; return; }
+      if (phone && !/^[\d০-৯+\-\s()]{6,20}$/.test(phone)) { error.textContent = tr("ফোন নম্বরটি ঠিক করে লিখুন।", "Enter a valid phone number."); return; }
       const id = p ? p.id : newId();
       const record = {
         id, p: p ? p.parentId : parent.id,
         n: $("name").value.trim().normalize("NFC") || "?",
+        e: $("nameEn").value.trim(),
         f: $("female").checked, w: $("wide").checked,
         notes: $("notes").value.split("\n").map(s => s.trim()).filter(Boolean)
       };
@@ -457,22 +466,24 @@ function treePage(t, focusId, keep) {
   const manage = () => {
     close();
     sheet(`
-      <div class="who"><h2>বংশ সম্পাদনা</h2></div>
+      <div class="who"><h2>${tr("বংশ সম্পাদনা", "Edit family")}</h2></div>
       <form>
-        <label>বংশের নাম<input id="name" value="${esc(t.title)}" required></label>
+        <label>${tr("বংশের নাম (বাংলা)", "Family name (Bangla)")}<input id="name" value="${esc(t.title)}" required></label>
+        <label>${tr("ইংরেজি নাম", "Family name (English)")}<input id="nameEn" value="${esc(t.titleEn)}" placeholder="${esc(english(t.title) || "")}"></label>
         <p class="error" id="error" role="alert"></p>
         <div class="actions">
-          <button class="btn primary">সংরক্ষণ</button>
-          <button type="button" class="btn danger" data-act="delete">পুরো বংশ মুছুন</button>
+          <button class="btn primary">${tr("সংরক্ষণ", "Save")}</button>
+          <button type="button" class="btn danger" data-act="delete">${tr("পুরো বংশ মুছুন", "Delete whole family")}</button>
         </div>
       </form>`);
     info.querySelector("form").onsubmit = e => {
       e.preventDefault();
-      const title = $("name").value.trim();
-      if (title) save(() => change(d => { d.title = title; }));
+      const title = $("name").value.trim(), titleEn = $("nameEn").value.trim();
+      if (title) save(() => change(d => { d.title = title; d.titleEn = titleEn; }));
     };
     act("delete").onclick = () => {
-      if (!confirm(`"${t.title}" এর ${bn(t.people.length)} জনের সব তথ্য মুছে যাবে। ফেরানো যাবে না। মুছবেন?`)) return;
+      if (!confirm(tr(`"${t.title}" এর ${bn(t.people.length)} জনের সব তথ্য মুছে যাবে। ফেরানো যাবে না। মুছবেন?`,
+        `All ${t.people.length} people in "${titleOf(t)}" will be deleted. This cannot be undone. Delete?`))) return;
       save(async () => {
         await store.removeTree(t.id);
         trees = trees.filter(x => x.id !== t.id);
@@ -557,23 +568,25 @@ function treePage(t, focusId, keep) {
 }
 
 function addPage() {
-  const sample = "দাদার নাম | স্ত্রী: নাম\n  বড় ছেলে | ফোন: 01XXXXXXXXX\n    নাতি\n    নাতনি *\n  মেয়ে *\n";
+  const sample = tr("দাদার নাম | স্ত্রী: নাম\n  বড় ছেলে | en: Eldest Son | ফোন: 01XXXXXXXXX\n    নাতি\n    নাতনি *\n  মেয়ে *\n",
+    "Grandfather | Wife: name\n  Eldest son | phone: 01XXXXXXXXX\n    Grandson\n    Granddaughter *\n  Daughter *\n");
   app.innerHTML = `
     <section class="page add">
-      <h1>নতুন বংশ যোগ করুন</h1>
-      <p class="lead">প্রতি লাইনে একজন। সন্তানের লাইনে ২টি স্পেস বেশি দিন।</p>
+      <h1>${tr("নতুন বংশ যোগ করুন", "Add a new family")}</h1>
+      <p class="lead">${tr("প্রতি লাইনে একজন। সন্তানের লাইনে ২টি স্পেস বেশি দিন।", "One person per line. Indent a child by 2 more spaces.")}</p>
       <div class="rules">
-        <span><code>*</code> মেয়ে</span><span><code>?</code> নাম অজানা</span><span><code>|</code> বাড়তি তথ্য</span><span><code>| ফোন:</code> নম্বর</span>
+        <span><code>*</code> ${tr("মেয়ে", "daughter")}</span><span><code>?</code> ${tr("নাম অজানা", "unknown name")}</span><span><code>|</code> ${tr("বাড়তি তথ্য", "note")}</span><span><code>| en:</code> ${tr("ইংরেজি নাম", "English name")}</span><span><code>| ${tr("ফোন", "phone")}:</code> ${tr("নম্বর", "number")}</span>
       </div>
       <div class="split">
         <div class="box">
-          <label>বংশের নাম<input id="title" value="… এর বংশতালিকা"></label>
-          <label>ইংরেজিতে ছোট নাম (ঠিকানার জন্য)<input id="slug" value="new-family"></label>
-          <label>তালিকা<textarea id="text" rows="14" spellcheck="false"></textarea></label>
-          <button class="btn primary wide" id="save">বংশ সংরক্ষণ করুন</button>
+          <label>${tr("বংশের নাম (বাংলা)", "Family name (Bangla)")}<input id="title" value="… এর বংশতালিকা"></label>
+          <label>${tr("বংশের নাম (ইংরেজি)", "Family name (English)")}<input id="titleEn"></label>
+          <label>${tr("ইংরেজিতে ছোট নাম (ঠিকানার জন্য)", "Short name in English (for the web address)")}<input id="slug" value="new-family"></label>
+          <label>${tr("তালিকা", "Family list")}<textarea id="text" rows="14" spellcheck="false"></textarea></label>
+          <button class="btn primary wide" id="save">${tr("বংশ সংরক্ষণ করুন", "Save family")}</button>
           <p id="next" class="hint"></p>
         </div>
-        <div class="box preview"><h4>প্রিভিউ</h4><div id="canvas"><div id="stage"></div></div></div>
+        <div class="box preview"><h4>${tr("প্রিভিউ", "Preview")}</h4><div id="canvas"><div id="stage"></div></div></div>
       </div>
     </section>`;
   const $ = id => document.getElementById(id);
@@ -593,18 +606,20 @@ function addPage() {
     const id = $("slug").value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
     const title = $("title").value.trim();
     const { records, phones, photos } = toRecords(text.value);
-    if (!id || !title || !records.length) { note.textContent = "বংশের নাম, ইংরেজি ছোট নাম ও তালিকা দিন।"; return; }
+    if (!id || !title || !records.length) { note.textContent = tr("বংশের নাম, ইংরেজি ছোট নাম ও তালিকা দিন।", "Enter the family name, short name and list."); return; }
     button.disabled = true;
-    note.textContent = "সংরক্ষণ হচ্ছে…";
+    note.textContent = tr("সংরক্ষণ হচ্ছে…", "Saving…");
     try {
-      await store.createTree(id, { title, updated: "", people: records });
+      await store.createTree(id, { title, titleEn: $("titleEn").value.trim(), updated: "", people: records });
       for (const [pid, v] of phones) await store.setExtra(id, "phones", pid, v);
       for (const [pid, v] of photos) await store.setExtra(id, "photos", pid, v);
       await loadTrees();
       location.hash = `#/tree/${id}`;
     } catch (err) {
       console.error(err);
-      note.textContent = err.message === "exists" ? "এই ইংরেজি নামে আগেই একটি বংশ আছে। অন্য নাম দিন।" : "সংরক্ষণ হয়নি। ইন্টারনেট ও লগইন দেখে আবার চেষ্টা করুন।";
+      note.textContent = err.message === "exists"
+        ? tr("এই ইংরেজি নামে আগেই একটি বংশ আছে। অন্য নাম দিন।", "A family with this short name already exists. Choose another.")
+        : tr("সংরক্ষণ হয়নি। ইন্টারনেট ও লগইন দেখে আবার চেষ্টা করুন।", "Not saved. Check your internet and login, then try again.");
       button.disabled = false;
     }
   };
@@ -616,19 +631,19 @@ function adminPage() {
   app.innerHTML = `
     <section class="page narrow">
       <div class="box">
-        <h1>অ্যাডমিন</h1>
+        <h1>${tr("অ্যাডমিন", "Admin")}</h1>
         ${store.isAdmin ? `
-          <p>আপনি লগইন করা আছেন। বংশ খুলে যে কারও উপর চাপ দিয়ে সম্পাদনা করুন।</p>
-          ${waiting.length && !offline ? waiting.map(x => `<button class="btn primary wide" data-seed="${esc(x.id)}">"${esc(x.title)}" ডাটাবেসে তুলুন</button>`).join("") : ""}
-          ${offline ? `<p class="error">ডাটাবেস পড়া যাচ্ছে না। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।</p>` : ""}
+          <p>${tr("আপনি লগইন করা আছেন। বংশ খুলে যে কারও উপর চাপ দিয়ে সম্পাদনা করুন।", "You are logged in. Open a tree and tap anyone to edit.")}</p>
+          ${waiting.length && !offline ? waiting.map(x => `<button class="btn primary wide" data-seed="${esc(x.id)}">${esc(tr(`"${x.title}" ডাটাবেসে তুলুন`, `Copy "${titleOf(x)}" to the database`))}</button>`).join("") : ""}
+          ${offline ? `<p class="error">${tr("ডাটাবেস পড়া যাচ্ছে না। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।", "Cannot read the database. Check that the Firestore rules are published.")}</p>` : ""}
           <p class="error" id="error" role="alert"></p>
-          <a class="btn wide" href="#/add">নতুন বংশ যোগ করুন</a>
-          <button class="btn wide" id="logout">লগআউট</button>` : `
+          <a class="btn wide" href="#/add">${tr("নতুন বংশ যোগ করুন", "Add a new family")}</a>
+          <button class="btn wide" id="logout">${tr("লগআউট", "Log out")}</button>` : `
           <form>
-            <label>ইমেইল<input id="email" type="email" autocomplete="username" required></label>
-            <label>পাসওয়ার্ড<input id="password" type="password" autocomplete="current-password" required></label>
+            <label>${tr("ইমেইল", "Email")}<input id="email" type="email" autocomplete="username" required></label>
+            <label>${tr("পাসওয়ার্ড", "Password")}<input id="password" type="password" autocomplete="current-password" required></label>
             <p class="error" id="error" role="alert"></p>
-            <button class="btn primary wide">লগইন</button>
+            <button class="btn primary wide">${tr("লগইন", "Log in")}</button>
           </form>`}
       </div>
     </section>`;
@@ -643,7 +658,9 @@ function adminPage() {
         route();
       } catch (err) {
         console.error(err);
-        $("error").textContent = err.message === "not-admin" ? "এই অ্যাকাউন্টটি অ্যাডমিন নয়।" : "লগইন হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখুন।";
+        $("error").textContent = err.message === "not-admin"
+          ? tr("এই অ্যাকাউন্টটি অ্যাডমিন নয়।", "This account is not the admin.")
+          : tr("লগইন হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখুন।", "Login failed. Check email, password and internet.");
       }
     };
     return;
@@ -659,7 +676,7 @@ function adminPage() {
         location.hash = `#/tree/${x.id}`;
       } catch (err) {
         console.error(err);
-        $("error").textContent = "তোলা যায়নি। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।";
+        $("error").textContent = tr("তোলা যায়নি। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।", "Could not copy. Check that the Firestore rules are published.");
         button.disabled = false;
       }
     };
@@ -694,8 +711,32 @@ async function route() {
   else home();
 }
 
+// পাতার স্থির লেখাগুলো
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = tr("রৌহাদহ গ্রামের বংশতালিকা", "Rowhadaha Village Family Trees");
+  document.querySelectorAll("[data-en]").forEach(e => { e.textContent = tr(e.dataset.bn, e.dataset.en); });
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+}
+
+function setLang(next) {
+  if (next === lang) return;
+  // নতুন বংশ পাতায় লেখা জিনিস যেন হারিয়ে না যায়
+  const typed = [...app.querySelectorAll(".add input, .add textarea")].map(e => [e.id, e.value]);
+  lang = next;
+  try { localStorage.setItem("rowhadaha-lang", lang); } catch {}
+  applyLang();
+  route();
+  for (const [id, value] of typed) {
+    const field = document.getElementById(id);
+    if (field) { field.value = value; field.oninput?.(); }
+  }
+}
+
 async function start() {
-  app.innerHTML = `<p class="loading">লোড হচ্ছে…</p>`;
+  document.querySelectorAll("[data-lang]").forEach(b => { b.onclick = () => setLang(b.dataset.lang); });
+  applyLang();
+  app.innerHTML = `<p class="loading">${tr("লোড হচ্ছে…", "Loading…")}</p>`;
   try {
     await store.init(async () => { await loadTrees(); route(); });
     await loadTrees();
