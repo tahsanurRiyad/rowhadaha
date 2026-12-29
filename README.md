@@ -8,6 +8,7 @@ Live site: https://tahsanurriyad.github.io/rowhadaha/
 |---|---|
 | `index.html`, `style.css` | The page and its look |
 | `app.js` | Trees, search and admin editing |
+| `relation.js` | Works out how two people in a tree are related |
 | `db.js` | Firebase connection and admin user ID |
 | `firestore.rules` | Who may read and write (paste into Firebase) |
 | `data/mohammad-kha.js` | First tree; shown only if the database is empty or unreachable |

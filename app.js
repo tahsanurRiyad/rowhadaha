@@ -13,7 +13,15 @@ const ICON = {
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   fit: svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
   print: svg('<path d="M7 9V3h10v6M7 18H4V9h16v9h-3M7 14h10v7H7z"/>'),
-  arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>')
+  arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  download: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
+  upload: svg('<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>'),
+  logout: svg('<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>'),
+  eye: svg('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  eyeOff: svg('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12zM4 4l16 16"/><circle cx="12" cy="12" r="3"/>')
 };
 
 /* ---------- ডেটা পড়া ---------- */
@@ -211,12 +219,16 @@ function setOpen(li, open) {
 
 /* ---------- খোঁজা ---------- */
 
-function search(query, inTrees) {
+// নাম, স্ত্রী/স্বামীর নাম বা ফোন নম্বরে মিল আছে কিনা
+function matches(p, query) {
   const q = query.trim().normalize("NFC"), low = q.toLowerCase();
-  if (!q) return "";
-  const hits = inTrees.flatMap(t => t.people
-    .filter(p => !p.unknown && (p.name.includes(q) || enName(p).toLowerCase().includes(low) || p.spouse?.includes(q) || (p.spouse && (p.spouseEn || english(p.spouse) || "").toLowerCase().includes(low)) ||(p.phone && p.phone.includes(q))))
-    .map(p => ({ t, p })));
+  return !!q && !p.unknown && !!(p.name.includes(q) || enName(p).toLowerCase().includes(low) || p.spouse?.includes(q)
+    || (p.spouse && (p.spouseEn || english(p.spouse) || "").toLowerCase().includes(low)) || p.phone?.includes(q));
+}
+
+function search(query, inTrees) {
+  if (!query.trim()) return "";
+  const hits = inTrees.flatMap(t => t.people.filter(p => matches(p, query)).map(p => ({ t, p })));
   if (!hits.length) return `<li class="none">${tr("কাউকে পাওয়া যায়নি", "No one found")}</li>`;
   return hits.slice(0, 40).map(({ t, p }) => `
     <li><a href="${url(t)}/${p.id}">
@@ -257,7 +269,7 @@ function wireSearch(inTrees, pick) {
 const VILLAGE_PHOTO = "village.svg";
 
 const aboutVillage = () => `
-  <section class="page about">
+  <section class="page about glass">
     <img src="${VILLAGE_PHOTO}" alt="${tr("রৌহাদহ গ্রাম", "Rowhadaha village")}">
     <div>
       <h2>${tr("আমাদের গ্রাম", "Our village")}</h2>
@@ -441,6 +453,7 @@ function treePage(t, focusId, keep) {
           <button class="btn" data-act="branch">${tr("এই শাখা দেখুন", "View this branch")}</button>
           <button class="btn" data-act="share">${tr("শেয়ার", "Share")}</button>
         </div>
+        <button class="btn wide" data-act="relate">${tr("সম্পর্ক খুঁজুন", "How are we related?")}</button>
       </div>
       ${family(p.parent?.female ? tr("মা", "Mother") : tr("বাবা", "Father"), p.parent ? person(p.parent) : "")}
       ${family(spouseRole(p), p.spouse ? `<span class="chip plain">${esc(spouseName(p))}</span>` : "")}
@@ -454,9 +467,58 @@ function treePage(t, focusId, keep) {
     info.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => show(t.people[b.dataset.go]); });
     act("branch").onclick = () => showBranch(p);
     act("share").onclick = e => share(p, e.currentTarget);
+    act("relate").onclick = () => relate(p);
     if (!canEdit(t)) return;
     act("edit").onclick = () => form(p);
     act("child").onclick = () => form(null, p);
+  };
+
+  // a এর সাথে যার সম্পর্ক জানতে চাওয়া হচ্ছে তাকে বাছাই করা
+  const relate = a => {
+    sheet(`
+      <div class="who"><h2>${tr("সম্পর্ক খুঁজুন", "How are we related?")}</h2>
+        <p>${esc(tr(`${label(a)} এর সাথে কার সম্পর্ক জানতে চান?`, `Who do you want to compare with ${label(a)}?`))}</p></div>
+      <input id="other" type="search" placeholder="${tr("নাম লিখে খুঁজুন…", "Search by name…")}" aria-label="${tr("নাম লিখে খুঁজুন…", "Search by name…")}" autocomplete="off">
+      <div class="picks" id="picks"></div>
+      <button class="link" data-act="back">${tr("ফিরে যান", "Back")}</button>`);
+    const picks = $("picks");
+    $("other").oninput = e => {
+      const query = e.target.value;
+      const found = t.people.filter(x => x !== a && matches(x, query));
+      picks.innerHTML = found.slice(0, 20).map(x => `<button class="pick" data-other="${x.i}">
+          <b>${esc(label(x))}</b>
+          <small>${x.parent ? esc(tr(`${label(x.parent)} এর সন্তান`, `Child of ${label(x.parent)}`)) : ""}</small>
+        </button>`).join("")
+        || (query.trim() ? `<p class="hint">${tr("কাউকে পাওয়া যায়নি", "No one found")}</p>` : "");
+    };
+    picks.onclick = e => {
+      const pick = e.target.closest("[data-other]");
+      if (pick) related(a, t.people[pick.dataset.other]);
+    };
+    act("back").onclick = () => panel(a);
+    $("other").focus();
+  };
+
+  const related = (a, b) => {
+    const r = relation(a, b);
+    const chip = x => `<button class="chip g${Math.min(x.gen, 9)}" data-go="${x.i}">${esc(label(x))}</button>`;
+    const line = (from, to, rel) => `<p>${tr(`<b>${esc(label(to))}</b> হলেন ${esc(label(from))} এর`, `<b>${esc(label(to))}</b> is ${esc(label(from))}'s`)}
+      <strong>${esc(tr(rel.bn, rel.en.toLowerCase()))}</strong></p>`;
+    const path = (who, people) => people.length > 1 ? `<div class="rel"><h4>${esc(who)}</h4><div class="chips">${people.map(chip).join("<span>→</span>")}</div></div>` : "";
+    sheet(`
+      <div class="who"><h2>${tr("সম্পর্ক", "Relationship")}</h2></div>
+      ${r ? `<div class="answer">${line(a, b, r)}${line(b, a, relation(b, a))}</div>
+        ${path(tr(`${label(a)} থেকে উপরের দিকে`, `Up from ${label(a)}`), r.up)}
+        ${path(tr(`সেখান থেকে ${label(b)} পর্যন্ত`, `Down to ${label(b)}`), r.down)}`
+      : `<p class="answer">${tr("এই বংশতালিকায় দুজনের রক্তের সম্পর্ক পাওয়া যায়নি।", "No blood relation between them was found in this family tree.")}</p>`}
+      <p class="hint">${tr("শুধু রক্তের সম্পর্ক ধরা হয়েছে, বিয়ের সূত্রে সম্পর্ক নয়।", "Only blood relations are counted, not relations by marriage.")}</p>
+      <div class="actions">
+        <button class="btn primary" data-act="again">${tr("অন্য কারও সাথে", "Compare with someone else")}</button>
+        <button class="btn" data-act="back">${tr("ফিরে যান", "Back")}</button>
+      </div>`);
+    info.querySelectorAll("[data-go]").forEach(x => { x.onclick = () => show(t.people[x.dataset.go]); });
+    act("again").onclick = () => relate(a);
+    act("back").onclick = () => panel(a);
   };
 
   // p থাকলে সম্পাদনা, না থাকলে parent এর নতুন সন্তান
@@ -764,7 +826,9 @@ async function downloadBackup() {
 function wireBackup() {
   const $ = id => document.getElementById(id);
   const download = $("backup"), input = $("restore"), note = $("backup-note"), error = $("backup-error");
-  const busy = on => { download.disabled = input.disabled = on; };
+  const picker = $("restore-button");
+  const busy = on => { download.disabled = picker.disabled = on; };
+  picker.onclick = () => input.click();
   const count = list => list.reduce((n, t) => n + t.data.people.length, 0);
 
   download.onclick = async () => {
@@ -820,34 +884,73 @@ function wireBackup() {
 
 function adminPage() {
   const waiting = seeds.filter(x => !trees.some(t => t.id === x.id && !t.seed));
-  app.innerHTML = `
-    <section class="page narrow">
-      <div class="box">
-        <h1>${tr("অ্যাডমিন", "Admin")}</h1>
-        ${store.isAdmin ? `
-          <p>${tr("আপনি লগইন করা আছেন। বংশ খুলে যে কারও উপর চাপ দিয়ে সম্পাদনা করুন।", "You are logged in. Open a tree and tap anyone to edit.")}</p>
-          ${waiting.length && !offline ? waiting.map(x => `<button class="btn primary wide" data-seed="${esc(x.id)}">${esc(tr(`"${x.title}" ডাটাবেসে তুলুন`, `Copy "${titleOf(x)}" to the database`))}</button>`).join("") : ""}
-          ${offline ? `<p class="error">${tr("ডাটাবেস পড়া যাচ্ছে না। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।", "Cannot read the database. Check that the Firestore rules are published.")}</p>` : ""}
+  // বাম পাশে আইকন, উপরে শিরোনাম, নিচে ছোট বর্ণনা
+  const tile = (icon, title, text) => `<span class="badge">${icon}</span><span><b>${title}</b><small>${text}</small></span>`;
+  const stat = (label, n) => `<div class="glass"><dt>${label}</dt><dd>${bn(n)}</dd></div>`;
+
+  const loginView = () => `
+    <section class="auth">
+      <div class="glass auth-card">
+        <span class="mark">${ICON.lock}</span>
+        <h1>${tr("অ্যাডমিন লগইন", "Admin login")}</h1>
+        <p class="sub">${tr("বংশতালিকা সম্পাদনা করতে লগইন করুন।", "Log in to edit the family trees.")}</p>
+        <form>
+          <label for="email">${tr("ইমেইল", "Email")}</label>
+          <div class="field">${ICON.mail}<input id="email" type="email" autocomplete="username" required></div>
+          <label for="password">${tr("পাসওয়ার্ড", "Password")}</label>
+          <div class="field">${ICON.lock}<input id="password" type="password" autocomplete="current-password" required>
+            <button type="button" id="eye" aria-pressed="false" aria-label="${tr("পাসওয়ার্ড দেখান", "Show password")}" title="${tr("পাসওয়ার্ড দেখান", "Show password")}">${ICON.eye}</button>
+          </div>
           <p class="error" id="error" role="alert"></p>
-          <a class="btn wide" href="#/add">${tr("নতুন বংশ যোগ করুন", "Add a new family")}</a>
-          ${offline ? "" : `
-          <h2>${tr("ব্যাকআপ", "Backup")}</h2>
-          <p class="hint">${tr("ফাইলে ফোন নম্বরও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers. Keep it somewhere safe and do not share it.")}</p>
-          <button class="btn wide" id="backup">${tr("ব্যাকআপ ডাউনলোড", "Download backup")}</button>
-          <label class="btn wide">${tr("ব্যাকআপ থেকে ফেরান", "Restore from backup")}<input id="restore" type="file" accept=".json,application/json" hidden></label>
-          <p class="hint" id="backup-note" role="status"></p>
-          <p class="error" id="backup-error" role="alert"></p>`}
-          <button class="btn wide" id="logout">${tr("লগআউট", "Log out")}</button>` : `
-          <form>
-            <label>${tr("ইমেইল", "Email")}<input id="email" type="email" autocomplete="username" required></label>
-            <label>${tr("পাসওয়ার্ড", "Password")}<input id="password" type="password" autocomplete="current-password" required></label>
-            <p class="error" id="error" role="alert"></p>
-            <button class="btn primary wide">${tr("লগইন", "Log in")}</button>
-          </form>`}
+          <button class="btn primary wide">${tr("লগইন", "Log in")}</button>
+        </form>
       </div>
     </section>`;
+
+  const panelView = () => `
+    <section class="page admin-page">
+      <header class="admin-head">
+        <div>
+          <h1>${tr("অ্যাডমিন প্যানেল", "Admin panel")}</h1>
+          <p>${tr("বংশ খুলে যে কারও উপর চাপ দিয়ে সম্পাদনা করুন।", "Open a tree and tap anyone to edit.")}</p>
+        </div>
+        <button class="btn" id="logout">${ICON.logout} ${tr("লগআউট", "Log out")}</button>
+      </header>
+      ${offline ? `<p class="glass alert error">${tr("ডাটাবেস পড়া যাচ্ছে না। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।", "Cannot read the database. Check that the Firestore rules are published.")}</p>` : ""}
+      <dl class="admin-stats">
+        ${stat(tr("বংশ", "Families"), trees.length)}
+        ${stat(tr("মানুষ", "People"), trees.reduce((n, t) => n + named(t), 0))}
+        ${stat(tr("প্রজন্ম", "Generations"), Math.max(0, ...trees.map(generations)))}
+      </dl>
+      <p class="error" id="error" role="alert"></p>
+      <h2>${tr("বংশতালিকা", "Family trees")}</h2>
+      <div class="tiles">
+        <a class="glass tile" href="#/add">${tile(ICON.plus, tr("নতুন বংশ যোগ করুন", "Add a new family"), tr("তালিকা লিখে নতুন গাছ বানান", "Type a list to make a new tree"))}</a>
+        ${trees.map(t => `<a class="glass tile" href="${url(t)}">${tile(ICON.edit, esc(titleOf(t)), `${bn(named(t))} ${tr("জন", "people")}, ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}`)}</a>`).join("")}
+        ${waiting.length && !offline ? waiting.map(x => `<button class="glass tile" data-seed="${esc(x.id)}">${tile(ICON.upload, tr("ডাটাবেসে তুলুন", "Copy to the database"), esc(titleOf(x)))}</button>`).join("") : ""}
+      </div>
+      ${offline ? "" : `
+      <h2>${tr("ব্যাকআপ", "Backup")}</h2>
+      <p class="hint">${tr("ফাইলে ফোন নম্বরও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers. Keep it somewhere safe and do not share it.")}</p>
+      <div class="tiles">
+        <button class="glass tile" id="backup">${tile(ICON.download, tr("ব্যাকআপ ডাউনলোড", "Download backup"), tr("সব তথ্য একটি ফাইলে রাখুন", "Save everything to one file"))}</button>
+        <button class="glass tile" id="restore-button">${tile(ICON.upload, tr("ব্যাকআপ থেকে ফেরান", "Restore from backup"), tr("আগের ফাইল থেকে তথ্য ফিরিয়ে আনুন", "Bring data back from a saved file"))}</button>
+        <input id="restore" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="hint" id="backup-note" role="status"></p>
+      <p class="error" id="backup-error" role="alert"></p>`}
+    </section>`;
+
+  app.innerHTML = store.isAdmin ? panelView() : loginView();
   const $ = id => document.getElementById(id);
   if (!store.isAdmin) {
+    const eye = $("eye");
+    eye.onclick = () => {
+      const show = $("password").type === "password";
+      $("password").type = show ? "text" : "password";
+      eye.setAttribute("aria-pressed", show);
+      eye.innerHTML = show ? ICON.eyeOff : ICON.eye;
+    };
     app.querySelector("form").onsubmit = async e => {
       e.preventDefault();
       $("error").textContent = "";
