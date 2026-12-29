@@ -135,7 +135,8 @@ function build(data, old) {
   const byId = {}, roots = [], people = [];
   for (const r of data.people) byId[r.id] = {
     id: r.id, name: r.n, nameEn: r.e || "", female: r.f, wide: r.w, ...splitSpouse(r), spouseEn: r.se || "", unknown: r.n === "?", children: [],
-    phone: old?.phones[r.id] || "", photo: old?.photos[r.id] || "", parentId: r.p
+    phone: old?.phones[r.id] || "", photo: old?.photos[r.id] || "", address: old?.addresses[r.id] || "", parentId: r.p,
+    born: r.b || "", died: r.d || "", late: !!(r.l || r.d), job: r.o || ""
   };
   for (const r of data.people) {
     const p = byId[r.id];
@@ -152,7 +153,7 @@ function build(data, old) {
   return {
     id: data.id, title: data.title, titleEn: data.titleEn || "", updated: data.updated || "", seed: data.seed,
     records: data.people, roots, people,
-    photos: old?.photos || {}, phones: old?.phones || {}
+    photos: old?.photos || {}, phones: old?.phones || {}, addresses: old?.addresses || {}
   };
 }
 
@@ -165,10 +166,13 @@ async function loadExtras(t) {
   const jobs = [];
   if (!t.gotPhotos) jobs.push(store.photos(t.id).then(x => { Object.assign(t.photos, x); t.gotPhotos = true; }));
   if (store.isAdmin && !t.gotPhones) jobs.push(store.phones(t.id).then(x => { Object.assign(t.phones, x); t.gotPhones = true; }));
-  await Promise.all(jobs);
+  if (store.isAdmin && !t.gotAddresses) jobs.push(store.addresses(t.id).then(x => { Object.assign(t.addresses, x); t.gotAddresses = true; }));
+  // একটি না এলেও বাকিগুলো দেখানো হয়
+  (await Promise.allSettled(jobs)).forEach(j => { if (j.status === "rejected") console.error(j.reason); });
   for (const p of t.people) {
     p.photo = t.photos[p.id] || "";
     p.phone = store.isAdmin ? t.phones[p.id] || "" : "";
+    p.address = store.isAdmin ? t.addresses[p.id] || "" : "";
   }
 }
 
@@ -178,6 +182,11 @@ const titleOf = t => tr(t.title, t.titleEn || english(t.title) || t.title);
 const noteText = n => tr(n, english(n) || n);
 const spouseName = p => tr(p.spouse, p.spouseEn || english(p.spouse) || p.spouse);
 const spouseRole = p => p.female ? tr("স্বামী", "Husband") : tr("স্ত্রী", "Wife");
+const lateWord = p => p.female ? tr("মরহুমা", "Late") : tr("মরহুম", "Late");
+const years = p => p.born && p.died ? `${bn(p.born)}–${bn(p.died)}`
+  : p.born ? `${tr("জন্ম", "Born")} ${bn(p.born)}` : p.died ? `${tr("মৃত্যু", "Died")} ${bn(p.died)}` : "";
+// বাংলা বা ইংরেজি অঙ্কে লেখা সাল ইংরেজি অঙ্কে রাখা হয়
+const toYear = s => s.trim().replace(/[০-৯]/g, d => "০১২৩৪৫৬৭৮৯".indexOf(d));
 const generations = t => Math.max(0, ...t.people.map(p => p.gen));
 const ancestors = p => p.parent ? [p.parent, ...ancestors(p.parent)] : [];
 const named = t => t.people.filter(p => !p.unknown).length;
@@ -206,7 +215,8 @@ function cardHtml(p) {
   return `<button class="${cls}" data-i="${p.i}">
     ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : ""}
     <span>
-      <b>${esc(label(p))}${p.female ? `<i>${tr("মেয়ে", "Daughter")}</i>` : ""}${p.phone ? `<em title="${tr("ফোন নম্বর আছে", "Has a phone number")}">${ICON.phone}</em>` : ""}</b>
+      <b>${esc(label(p))}${p.female ? `<i>${tr("মেয়ে", "Daughter")}</i>` : ""}${p.late ? `<i class="late">${lateWord(p)}</i>` : ""}${p.phone ? `<em title="${tr("ফোন নম্বর আছে", "Has a phone number")}">${ICON.phone}</em>` : ""}</b>
+      ${years(p) ? `<small>${years(p)}</small>` : ""}
       ${p.spouse ? `<small>${spouseRole(p)}: ${esc(spouseName(p))}</small>` : ""}
       ${p.notes.map(n => `<small>${esc(noteText(n))}</small>`).join("")}
     </span>
@@ -448,7 +458,8 @@ function treePage(t, focusId, keep) {
     const next = build({ ...data, id: t.id }, t);
     next.gotPhotos = t.gotPhotos;
     next.gotPhones = t.gotPhones;
-    for (const p of next.people) { p.photo = next.photos[p.id] || ""; p.phone = next.phones[p.id] || ""; }
+    next.gotAddresses = t.gotAddresses;
+    for (const p of next.people) { p.photo = next.photos[p.id] || ""; p.phone = next.phones[p.id] || ""; p.address = next.addresses[p.id] || ""; }
     trees[trees.findIndex(x => x.id === t.id)] = next;
   };
   const today = () => new Date().toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
@@ -476,8 +487,13 @@ function treePage(t, focusId, keep) {
       <div class="who">
         ${p.photo ? `<img class="avatar big" src="${esc(p.photo)}" alt="${esc(label(p))}">` : `<span class="avatar big g${Math.min(p.gen, 9)}">${esc(initial(p))}</span>`}
         <h2>${esc(label(p))}</h2>
-        <p>${tr(`${bn(p.gen)} নং প্রজন্ম`, `Generation ${p.gen}`)}${p.female ? ` · ${tr("মেয়ে", "Daughter")}` : ""}</p>
+        <p>${tr(`${bn(p.gen)} নং প্রজন্ম`, `Generation ${p.gen}`)}${p.female ? ` · ${tr("মেয়ে", "Daughter")}` : ""}${p.late ? ` · ${lateWord(p)}` : ""}</p>
       </div>
+      ${years(p) || p.job || p.address ? `<dl class="facts">
+        ${years(p) ? `<div><dt>${tr("সাল", "Years")}</dt><dd>${years(p)}</dd></div>` : ""}
+        ${p.job ? `<div><dt>${tr("পেশা", "Occupation")}</dt><dd>${esc(noteText(p.job))}</dd></div>` : ""}
+        ${p.address ? `<div><dt>${tr("বর্তমান ঠিকানা (শুধু অ্যাডমিন)", "Current address (admin only)")}</dt><dd>${esc(p.address)}</dd></div>` : ""}
+      </dl>` : ""}
       <div class="actions">
         ${p.phone ? `<a class="btn primary" href="${esc(telHref(p.phone))}">${ICON.phone} ${esc(p.phone)}</a>` : ""}
         <div class="pair">
@@ -617,6 +633,13 @@ function treePage(t, focusId, keep) {
         <label>${tr("নাম (বাংলা)", "Name (Bangla)")}<input id="name" value="${esc(p && !p.unknown ? p.name : "")}" placeholder="${tr("নাম অজানা হলে ফাঁকা রাখুন", "Leave empty if unknown")}" autocomplete="off"></label>
         <label>${tr("ইংরেজি নাম", "Name (English)")}<input id="nameEn" value="${esc(p?.nameEn || "")}" placeholder="${esc((p && english(p.name)) || "")}" autocomplete="off"></label>
         <label class="check"><input id="female" type="checkbox"${p?.female ? " checked" : ""}> ${tr("মেয়ে", "Daughter")}</label>
+        <label class="check"><input id="late" type="checkbox"${p?.late ? " checked" : ""}> ${tr("মরহুম / প্রয়াত", "Late (has passed away)")}</label>
+        <div class="pair years">
+          <label>${tr("জন্ম সাল", "Birth year")}<input id="born" inputmode="numeric" maxlength="4" value="${esc(p?.born || "")}" autocomplete="off"></label>
+          <label>${tr("মৃত্যু সাল", "Death year")}<input id="died" inputmode="numeric" maxlength="4" value="${esc(p?.died || "")}" autocomplete="off"></label>
+        </div>
+        <label>${tr("পেশা", "Occupation")}<input id="job" value="${esc(p?.job || "")}" maxlength="80" autocomplete="off"></label>
+        <label>${tr("বর্তমান ঠিকানা (শুধু অ্যাডমিন দেখবেন)", "Current address (admin only)")}<input id="address" value="${esc(p?.address || "")}" maxlength="200" autocomplete="off"></label>
         <label class="check"><input id="wide" type="checkbox"${p?.wide ? " checked" : ""}> ${tr("চার্টে সন্তানদের পাশাপাশি দেখান", "Show children side by side in chart")}</label>
         <label>${tr("স্ত্রী / স্বামী (একাধিক হলে কমা দিন)", "Spouse (separate several with commas)")}<input id="spouse" value="${esc(p?.spouse || "")}" autocomplete="off"></label>
         <label>${tr("স্ত্রী / স্বামী (ইংরেজি)", "Spouse (English)")}<input id="spouseEn" value="${esc(p?.spouseEn || "")}" placeholder="${esc((p?.spouse && english(p.spouse)) || "")}" autocomplete="off"></label>
@@ -670,8 +693,15 @@ function treePage(t, focusId, keep) {
       e.preventDefault();
       const phone = $("phone").value.trim();
       if (phone && !/^[\d০-৯+\-\s()]{6,20}$/.test(phone)) { error.textContent = tr("ফোন নম্বরটি ঠিক করে লিখুন।", "Enter a valid phone number."); return; }
+      const born = toYear($("born").value), died = toYear($("died").value), address = $("address").value.trim();
+      const okYear = y => !y || (/^\d{4}$/.test(y) && y >= 1700 && y <= new Date().getFullYear());
+      if (!okYear(born) || !okYear(died) || (born && died && +died < +born)) {
+        error.textContent = tr("জন্ম ও মৃত্যু সাল ঠিক করে লিখুন (যেমন ১৯৫০)।", "Check the birth and death years (for example 1950).");
+        return;
+      }
       const id = p ? p.id : newId();
       const record = {
+        b: born, d: died, l: $("late").checked || !!died, o: $("job").value.trim(),
         id, p: p ? p.parentId : parent.id,
         n: $("name").value.trim().normalize("NFC") || "?",
         e: $("nameEn").value.trim(),
@@ -682,6 +712,7 @@ function treePage(t, focusId, keep) {
       save(async () => {
         if (photo !== (p?.photo || "")) { await store.setExtra(t.id, "photos", id, photo); t.photos[id] = photo; }
         if (phone !== (p?.phone || "")) { await store.setExtra(t.id, "phones", id, phone); t.phones[id] = phone; }
+        if (address !== (p?.address || "")) { await store.setExtra(t.id, "addresses", id, address); t.addresses[id] = address; }
         await change(d => {
           const at = d.people.findIndex(r => r.id === id);
           if (at >= 0) d.people[at] = record;
@@ -948,7 +979,8 @@ function readBackup(text) {
   const good = file?.app === "rowhadaha" && file.version === 1 && Array.isArray(file.trees) && file.trees.length > 0
     && file.trees.every(t => isId(t?.id) && typeof t.data?.title === "string" && Array.isArray(t.data.people)
       && t.data.people.every(r => isId(r?.id) && typeof r.n === "string")
-      && extras(t.photos, v => v.startsWith("data:image/")) && extras(t.phones, () => true));
+      && extras(t.photos, v => v.startsWith("data:image/")) && extras(t.phones, () => true)
+      && (t.addresses === undefined || extras(t.addresses, () => true)));
   if (!good) throw new Error("bad-backup");
   return file;
 }
@@ -1079,7 +1111,7 @@ function adminPage() {
       </div>
       ${offline ? "" : `
       <h2>${tr("ব্যাকআপ", "Backup")}</h2>
-      <p class="hint">${tr("ফাইলে ফোন নম্বরও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers. Keep it somewhere safe and do not share it.")}</p>
+      <p class="hint">${tr("ফাইলে ফোন নম্বর ও ঠিকানাও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers and addresses. Keep it somewhere safe and do not share it.")}</p>
       <div class="tiles">
         <button class="glass tile" id="backup">${tile(ICON.download, tr("ব্যাকআপ ডাউনলোড", "Download backup"), tr("সব তথ্য একটি ফাইলে রাখুন", "Save everything to one file"))}</button>
         <button class="glass tile" id="restore-button">${tile(ICON.upload, tr("ব্যাকআপ থেকে ফেরান", "Restore from backup"), tr("আগের ফাইল থেকে তথ্য ফিরিয়ে আনুন", "Bring data back from a saved file"))}</button>

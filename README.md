@@ -46,7 +46,8 @@ Publish the current `firestore.rules` in the Firebase console first, or sending 
 ## Who sees what
 
 - Names, notes and photos: everyone.
-- Phone numbers: admin only.
+- Birth and death years, late marking and occupation: everyone.
+- Phone numbers and current addresses: admin only. Publish the current `firestore.rules` before saving addresses.
 - Corrections, with the sender's name and phone: admin only.
 
 Get a person's permission before adding their photo or number.

@@ -2,9 +2,10 @@
   ডাটাবেস (Firebase)। নিচের তথ্যগুলো গোপন নয়; নিরাপত্তা আসে firestore.rules থেকে।
 
   গঠন:
-    trees/{বংশ}                 { title, updated, people: [{id, p, n, f, w, notes}] }
+    trees/{বংশ}                 { title, updated, people: [{id, p, n, f, w, notes, b, d, l, o}] }
     trees/{বংশ}/photos/{ব্যক্তি}   { src }     সবাই দেখে
     trees/{বংশ}/phones/{ব্যক্তি}   { phone }   শুধু অ্যাডমিন
+    trees/{বংশ}/addresses/{ব্যক্তি} { address } শুধু অ্যাডমিন
     corrections/{id}  { tree, person, personName, message, name, phone, at }   যে কেউ পাঠায়, শুধু অ্যাডমিন দেখে
 */
 const store = (() => {
@@ -50,7 +51,7 @@ const store = (() => {
     }
   }
 
-  const KINDS = [["photos", "src"], ["phones", "phone"]];
+  const KINDS = [["photos", "src"], ["phones", "phone"], ["addresses", "address"]];
 
   return {
     isAdmin: false,
@@ -91,6 +92,7 @@ const store = (() => {
 
     photos: id => readSub(id, "photos", "src"),
     phones: id => readSub(id, "phones", "phone"),
+    addresses: id => readSub(id, "addresses", "address"),
 
     async createTree(id, data) {
       await fs.runTransaction(db, async tx => {
@@ -113,18 +115,18 @@ const store = (() => {
 
     setExtra(id, kind, pid, value) {
       const ref = subRef(id, kind, pid);
-      return value ? fs.setDoc(ref, { [kind === "photos" ? "src" : "phone"]: value }) : fs.deleteDoc(ref);
+      return value ? fs.setDoc(ref, { [Object.fromEntries(KINDS)[kind]]: value }) : fs.deleteDoc(ref);
     },
 
     removePeople: (id, pids) =>
-      removeAll(pids.flatMap(p => [subRef(id, "photos", p), subRef(id, "phones", p)])),
+      removeAll(pids.flatMap(p => KINDS.map(([kind]) => subRef(id, kind, p)))),
 
     // সব বংশ, ছবি ও ফোন নম্বর (শুধু অ্যাডমিন)
     async backup() {
       const out = [];
       for (const { id, ...data } of await this.listTrees()) {
-        const [photos, phones] = await Promise.all(KINDS.map(([kind, field]) => readSub(id, kind, field)));
-        out.push({ id, data, photos, phones });
+        const [photos, phones, addresses] = await Promise.all(KINDS.map(([kind, field]) => readSub(id, kind, field)));
+        out.push({ id, data, photos, phones, addresses });
       }
       return out;
     },
@@ -132,12 +134,14 @@ const store = (() => {
     // ফাইলের প্রতিটি বংশ হুবহু আগের মতো করে। ফাইলে নেই এমন বংশে হাত দেয় না।
     async restore(trees) {
       for (const t of trees) {
-        const old = await Promise.all(KINDS.map(([kind, field]) => readSub(t.id, kind, field)));
+        // পুরোনো ফাইলে যে ধরনের তথ্য নেই, তাতে হাত দেয় না
+        const kinds = KINDS.filter(([kind]) => t[kind]);
+        const old = await Promise.all(kinds.map(([kind, field]) => readSub(t.id, kind, field)));
         // আগে সব লেখে, তারপর বাড়তিগুলো মোছে; মাঝপথে থামলে কিছু হারায় না
-        await writeAll(KINDS.flatMap(([kind, field]) =>
+        await writeAll(kinds.flatMap(([kind, field]) =>
           Object.entries(t[kind]).map(([pid, v]) => [subRef(t.id, kind, pid), { [field]: v }])));
         await limit(fs.setDoc(treeRef(t.id), t.data), 60000);
-        await writeAll(KINDS.flatMap(([kind], i) =>
+        await writeAll(kinds.flatMap(([kind], i) =>
           Object.keys(old[i]).filter(pid => !(pid in t[kind])).map(pid => [subRef(t.id, kind, pid)])));
       }
     },
@@ -155,7 +159,7 @@ const store = (() => {
     removeCorrection: id => limit(fs.deleteDoc(fs.doc(db, "corrections", id))),
 
     async removeTree(id) {
-      const subs = await Promise.all(["photos", "phones"].map(k => fs.getDocs(fs.collection(db, "trees", id, k))));
+      const subs = await Promise.all(KINDS.map(([k]) => fs.getDocs(fs.collection(db, "trees", id, k))));
       await removeAll(subs.flatMap(s => s.docs.map(d => d.ref)));
       await fs.deleteDoc(treeRef(id));
     }

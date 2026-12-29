@@ -32,6 +32,10 @@ service cloud.firestore {
       match /phones/{person} {
         allow read, write: if isAdmin();
       }
+
+      match /addresses/{person} {
+        allow read, write: if isAdmin();
+      }
     }
   }
 }

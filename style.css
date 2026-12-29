@@ -123,6 +123,7 @@ ul.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .card small { display: block; font-size: .74rem; color: #55483f; }
 .card i { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 999px; background: #fce1ec; color: #a3184f; font-size: .66rem; font-style: normal; font-weight: 600; vertical-align: middle; }
 .card em svg { width: 11px; height: 11px; margin-left: 5px; color: #1c7a4a; stroke-width: 2.4; }
+.card i.late { background: #e8e4df; color: #554b44; }
 .card.unknown { border-style: dashed; opacity: .65; }
 .card.selected { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--gold); }
 .toggle { position: relative; z-index: 1; width: 22px; height: 22px; margin-top: 3px; padding: 0; line-height: 1; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); flex: none; }
@@ -371,6 +372,13 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 .ask .pair { margin-top: 22px; }
 .ask.danger .mark { color: #fff; background: linear-gradient(135deg, #d0453c, #9d1f18); box-shadow: 0 10px 24px #b3261e55; }
 .ask.danger .btn.primary { background: #b3261e; box-shadow: 0 8px 20px #b3261e40; }
+
+/* সাল, পেশা, ঠিকানা */
+.facts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.facts div { padding: 8px 14px; border-radius: 10px; background: #ffffff99; }
+.facts dt { font-size: .8rem; color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pair.years label { flex: 1; min-width: 0; }
 
 /* যাঁরা স্বচ্ছতা কমাতে চান */
 @media (prefers-reduced-transparency: reduce) {
