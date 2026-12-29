@@ -37,10 +37,17 @@ On the **অ্যাডমিন** page:
 
 The file contains phone numbers. Keep it private and never add it to this repository.
 
+## Corrections from relatives
+
+Anyone can tap a person → **ভুল বা বাদ পড়া তথ্য জানান** and send a correction. Nothing in the tree changes by itself: read it on the **অ্যাডমিন** page, fix the tree, then remove the request.
+
+Publish the current `firestore.rules` in the Firebase console first, or sending fails. The form limits repeat sends, but a determined spammer can get around that; turn on Firebase App Check if it happens.
+
 ## Who sees what
 
 - Names, notes and photos: everyone.
 - Phone numbers: admin only.
+- Corrections, with the sender's name and phone: admin only.
 
 Get a person's permission before adding their photo or number.
 `data/mohammad-kha.js` stays public on GitHub and does not change when you edit on the site.

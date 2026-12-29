@@ -5,6 +5,7 @@
     trees/{বংশ}                 { title, updated, people: [{id, p, n, f, w, notes}] }
     trees/{বংশ}/photos/{ব্যক্তি}   { src }     সবাই দেখে
     trees/{বংশ}/phones/{ব্যক্তি}   { phone }   শুধু অ্যাডমিন
+    corrections/{id}  { tree, person, personName, message, name, phone, at }   যে কেউ পাঠায়, শুধু অ্যাডমিন দেখে
 */
 const store = (() => {
   const config = {
@@ -140,6 +141,18 @@ const store = (() => {
           Object.keys(old[i]).filter(pid => !(pid in t[kind])).map(pid => [subRef(t.id, kind, pid)])));
       }
     },
+
+    // আত্মীয়দের পাঠানো সংশোধন
+    sendCorrection: data =>
+      limit(fs.addDoc(fs.collection(db, "corrections"), { ...data, at: fs.serverTimestamp() }), 15000),
+
+    async corrections() {
+      const snap = await limit(fs.getDocsFromServer(
+        fs.query(fs.collection(db, "corrections"), fs.orderBy("at", "desc"), fs.limit(100))));
+      return snap.docs.map(d => ({ ...d.data(), id: d.id, at: d.data().at?.toDate() }));
+    },
+
+    removeCorrection: id => limit(fs.deleteDoc(fs.doc(db, "corrections", id))),
 
     async removeTree(id) {
       const subs = await Promise.all(["photos", "phones"].map(k => fs.getDocs(fs.collection(db, "trees", id, k))));

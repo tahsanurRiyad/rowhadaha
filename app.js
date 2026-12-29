@@ -19,10 +19,41 @@ const ICON = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   download: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
   upload: svg('<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>'),
+  trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
+  link: svg('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'),
   logout: svg('<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>'),
   eye: svg('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   eyeOff: svg('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12zM4 4l16 16"/><circle cx="12" cy="12" r="3"/>')
 };
+
+/* ---------- ডায়ালগ ---------- */
+
+// ব্রাউজারের confirm/alert এর বদলে সাইটের নিজের জানালা। ok চাপলে true, অন্যভাবে বন্ধ করলে false।
+function ask({ title, text = "", ok, icon = ICON.trash, danger = false, cancel = true, copy }) {
+  const box = document.createElement("dialog");
+  box.className = `ask${danger ? " danger" : ""}`;
+  box.setAttribute("aria-labelledby", "ask-title");
+  box.innerHTML = `
+    <form method="dialog">
+      <span class="mark">${icon}</span>
+      <h2 id="ask-title">${esc(title)}</h2>
+      ${text ? `<p>${esc(text)}</p>` : ""}
+      ${copy ? `<input value="${esc(copy)}" readonly aria-label="${esc(title)}">` : ""}
+      <div class="pair">
+        ${cancel ? `<button class="btn" value="">${tr("বাতিল", "Cancel")}</button>` : ""}
+        <button class="btn primary" value="ok">${esc(ok || tr("ঠিক আছে", "OK"))}</button>
+      </div>
+    </form>`;
+  document.body.append(box);
+  box.showModal();
+  const input = box.querySelector("input");
+  if (input) input.select();
+  // Esc যেন পেছনের পাতার প্যানেল বন্ধ না করে
+  box.onkeydown = e => e.stopPropagation();
+  // বাইরে চাপলে বন্ধ
+  box.onclick = e => { if (e.target === box) box.close(); };
+  return new Promise(done => { box.onclose = () => { box.remove(); done(box.returnValue === "ok"); }; });
+}
 
 /* ---------- ডেটা পড়া ---------- */
 
@@ -432,7 +463,7 @@ function treePage(t, focusId, keep) {
         button.textContent = tr("লিংক কপি হয়েছে", "Link copied");
       }
     } catch (err) {
-      if (err.name !== "AbortError") prompt(tr("লিংকটি কপি করুন", "Copy this link"), link);
+      if (err.name !== "AbortError") ask({ title: tr("লিংকটি কপি করুন", "Copy this link"), copy: link, icon: ICON.link, cancel: false });
     }
   };
 
@@ -454,6 +485,7 @@ function treePage(t, focusId, keep) {
           <button class="btn" data-act="share">${tr("শেয়ার", "Share")}</button>
         </div>
         <button class="btn wide" data-act="relate">${tr("সম্পর্ক খুঁজুন", "How are we related?")}</button>
+        ${canEdit(t) || t.seed ? "" : `<button class="btn wide" data-act="correct">${tr("ভুল বা বাদ পড়া তথ্য জানান", "Send a correction")}</button>`}
       </div>
       ${family(p.parent?.female ? tr("মা", "Mother") : tr("বাবা", "Father"), p.parent ? person(p.parent) : "")}
       ${family(spouseRole(p), p.spouse ? `<span class="chip plain">${esc(spouseName(p))}</span>` : "")}
@@ -468,9 +500,61 @@ function treePage(t, focusId, keep) {
     act("branch").onclick = () => showBranch(p);
     act("share").onclick = e => share(p, e.currentTarget);
     act("relate").onclick = () => relate(p);
+    if (act("correct")) act("correct").onclick = () => correct(p);
     if (!canEdit(t)) return;
     act("edit").onclick = () => form(p);
     act("child").onclick = () => form(null, p);
+  };
+
+  // সংশোধন পাঠানোর ফর্ম
+  const correct = p => {
+    sheet(`
+      <div class="who"><h2>${tr("সংশোধন পাঠান", "Send a correction")}</h2>
+        <p>${esc(tr(`${label(p)} এর বিষয়ে`, `About ${label(p)}`))}</p></div>
+      <form>
+        <label>${tr("কী ভুল বা কী বাদ পড়েছে?", "What is wrong or missing?")}<textarea id="message" rows="4" maxlength="500" required></textarea></label>
+        <label>${tr("আপনার নাম", "Your name")}<input id="sender" maxlength="60" autocomplete="name" required></label>
+        <label>${tr("আপনার ফোন (ইচ্ছা হলে)", "Your phone (optional)")}<input id="senderPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel"></label>
+        <input id="website" class="trap" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <p class="hint">${tr("আপনার নাম ও ফোন শুধু অ্যাডমিন দেখবেন।", "Only the admin sees your name and phone.")}</p>
+        <p class="error" id="error" role="alert"></p>
+        <div class="actions">
+          <button class="btn primary">${tr("পাঠান", "Send")}</button>
+          <button type="button" class="btn" data-act="cancel">${tr("বাতিল", "Cancel")}</button>
+        </div>
+      </form>`);
+    act("cancel").onclick = () => panel(p);
+    info.querySelector("form").onsubmit = async e => {
+      e.preventDefault();
+      const error = $("error"), button = e.target.querySelector(".primary");
+      const message = $("message").value.trim(), name = $("sender").value.trim(), phone = $("senderPhone").value.trim();
+      if (!message || !name) { error.textContent = tr("কী ভুল আর আপনার নাম লিখুন।", "Write what is wrong and your name."); return; }
+      if (phone && !/^[\d০-৯+\-\s()]{6,20}$/.test(phone)) { error.textContent = tr("ফোন নম্বরটি ঠিক করে লিখুন।", "Enter a valid phone number."); return; }
+      const sent = recentlySent();
+      if (sent.length >= 5 || sent.some(at => Date.now() - at < 60000)) {
+        error.textContent = tr("একটু পরে আবার পাঠান।", "Please wait a while before sending again.");
+        return;
+      }
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        // লুকানো ঘরটি শুধু স্বয়ংক্রিয় প্রোগ্রাম পূরণ করে
+        if (!$("website").value) {
+          await store.sendCorrection({ tree: t.id, person: p.id, personName: p.unknown ? "?" : p.name, message, name, phone });
+          try { localStorage.setItem("rowhadaha-sent", JSON.stringify([...sent, Date.now()])); } catch {}
+        }
+      } catch (err) {
+        console.error(err);
+        error.textContent = tr("পাঠানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "Not sent. Check your internet and try again.");
+        button.disabled = false;
+        return;
+      }
+      sheet(`
+        <div class="who"><h2>${tr("ধন্যবাদ", "Thank you")}</h2>
+          <p role="status">${tr("আপনার সংশোধন পাঠানো হয়েছে। অ্যাডমিন দেখে ঠিক করবেন।", "Your correction was sent. The admin will check it.")}</p></div>
+        <div class="actions"><button class="btn" data-act="back">${tr("ফিরে যান", "Back")}</button></div>`);
+      act("back").onclick = () => panel(p);
+    };
   };
 
   // a এর সাথে যার সম্পর্ক জানতে চাওয়া হচ্ছে তাকে বাছাই করা
@@ -558,14 +642,17 @@ function treePage(t, focusId, keep) {
     };
     act("nophoto").onclick = () => { photo = ""; preview(); };
     act("cancel").onclick = () => panel(p || parent);
-    if (p) act("delete").onclick = () => {
+    if (p) act("delete").onclick = async () => {
       const ids = [];
       const collect = x => { ids.push(x.id); x.children.forEach(collect); };
       collect(p);
       if (ids.length === t.people.length) { error.textContent = tr("পুরো বংশ মুছতে উপরের বংশ সম্পাদনা বোতাম ব্যবহার করুন।", "To delete the whole family, use the edit family button above."); return; }
       const more = ids.length - 1;
-      if (!confirm(tr(`${label(p)}${more ? ` এবং বংশের আরও ${bn(more)} জন` : ""} মুছে যাবে। ফেরানো যাবে না। মুছবেন?`,
-        `${label(p)}${more ? ` and ${more} descendant(s)` : ""} will be deleted. This cannot be undone. Delete?`))) return;
+      if (!await ask({
+        title: tr("মুছে ফেলবেন?", "Delete?"), ok: tr("মুছে ফেলুন", "Delete"), danger: true,
+        text: tr(`${label(p)}${more ? ` এবং বংশের আরও ${bn(more)} জন` : ""} মুছে যাবে। ফেরানো যাবে না।`,
+          `${label(p)}${more ? ` and ${more} descendant(s)` : ""} will be deleted. This cannot be undone.`)
+      })) return;
       save(async () => {
         await change(d => {
           // অন্য ডিভাইসে পরে যোগ হওয়া বংশধরও সাথে যাবে
@@ -623,9 +710,12 @@ function treePage(t, focusId, keep) {
       const title = $("name").value.trim(), titleEn = $("nameEn").value.trim();
       if (title) save(() => change(d => { d.title = title; d.titleEn = titleEn; }));
     };
-    act("delete").onclick = () => {
-      if (!confirm(tr(`"${t.title}" এর ${bn(t.people.length)} জনের সব তথ্য মুছে যাবে। ফেরানো যাবে না। মুছবেন?`,
-        `All ${t.people.length} people in "${titleOf(t)}" will be deleted. This cannot be undone. Delete?`))) return;
+    act("delete").onclick = async () => {
+      if (!await ask({
+        title: tr("পুরো বংশ মুছবেন?", "Delete the whole family?"), ok: tr("পুরো বংশ মুছুন", "Delete family"), danger: true,
+        text: tr(`"${t.title}" এর ${bn(t.people.length)} জনের সব তথ্য মুছে যাবে। ফেরানো যাবে না।`,
+          `All ${t.people.length} people in "${titleOf(t)}" will be deleted. This cannot be undone.`)
+      })) return;
       save(async () => {
         await store.removeTree(t.id);
         trees = trees.filter(x => x.id !== t.id);
@@ -734,6 +824,58 @@ function treePage(t, focusId, keep) {
   }
   const focus = t.people.find(p => p.id === focusId);
   if (focus) show(focus);
+}
+
+// গত ২৪ ঘণ্টায় এই ফোন থেকে কখন কখন সংশোধন পাঠানো হয়েছে
+function recentlySent() {
+  try { return JSON.parse(localStorage.getItem("rowhadaha-sent") || "[]").filter(at => Date.now() - at < 86400000); }
+  catch { return []; }
+}
+
+// অ্যাডমিন পাতায় সংশোধনের অনুরোধগুলো
+async function loadInbox() {
+  const box = document.getElementById("inbox");
+  let items;
+  try { items = await store.corrections(); }
+  catch (err) {
+    console.error(err);
+    box.innerHTML = `<p class="error">${err.code === "permission-denied"
+      ? tr("অনুরোধ পড়া যাচ্ছে না। Firebase এ নতুন নিয়ম (rules) প্রকাশ করুন।", "Cannot read corrections. Publish the new rules in Firebase.")
+      : tr("অনুরোধ আনা যায়নি। ইন্টারনেট দেখে পাতাটি আবার খুলুন।", "Could not load corrections. Check your internet and reload.")}</p>`;
+    return;
+  }
+  const draw = () => {
+    box.innerHTML = items.map(c => {
+      const t = trees.find(x => x.id === c.tree), p = t?.people.find(x => x.id === c.person);
+      return `<article class="glass request">
+        <h3>${esc(p ? label(p) : c.personName)}</h3>
+        <small>${p ? esc(titleOf(t)) : tr("এই মানুষটি আর বংশে নেই", "This person is no longer in the tree")}</small>
+        <p>${esc(c.message)}</p>
+        <small>${tr("পাঠিয়েছেন", "From")}: ${esc(c.name)}${c.phone ? `, <a href="${esc(telHref(c.phone))}">${esc(c.phone)}</a>` : ""}${c.at ? `, ${c.at.toLocaleDateString(tr("bn-BD", "en-GB"), { dateStyle: "medium" })}` : ""}</small>
+        <div class="pair">
+          ${p ? `<a class="btn primary" href="${esc(`${url(t)}/${p.id}`)}">${tr("খুলে ঠিক করুন", "Open and fix")}</a>` : ""}
+          <button class="btn" data-done="${esc(c.id)}">${tr("সরিয়ে ফেলুন", "Remove")}</button>
+        </div>
+      </article>`;
+    }).join("") || `<p class="hint">${tr("কোনো নতুন অনুরোধ নেই।", "No corrections waiting.")}</p>`;
+    box.querySelectorAll("[data-done]").forEach(button => {
+      button.onclick = async () => {
+        if (!await ask({ title: tr("অনুরোধটি সরাবেন?", "Remove this correction?"), ok: tr("সরিয়ে ফেলুন", "Remove"), danger: true,
+          text: tr("এটি আর ফেরানো যাবে না।", "This cannot be undone.") })) return;
+        button.disabled = true;
+        try {
+          await store.removeCorrection(button.dataset.done);
+          items = items.filter(c => c.id !== button.dataset.done);
+          draw();
+        } catch (err) {
+          console.error(err);
+          button.disabled = false;
+          ask({ title: tr("মোছা যায়নি", "Not deleted"), text: tr("আবার চেষ্টা করুন।", "Try again."), cancel: false });
+        }
+      };
+    });
+  };
+  draw();
 }
 
 function addPage() {
@@ -863,9 +1005,12 @@ function wireBackup() {
     }
     const date = new Date(file.saved).toLocaleString(tr("bn-BD", "en-GB"), { dateStyle: "medium", timeStyle: "short" });
     const list = file.trees.map(t => `• ${t.data.title} (${bn(t.data.people.length)})`).join("\n");
-    if (!confirm(tr(
-      `${date} এর ব্যাকআপ:\n${list}\n\nএই বংশগুলো ব্যাকআপের অবস্থায় ফিরে যাবে। এরপরে করা পরিবর্তন মুছে যাবে। ফেরাবেন?`,
-      `Backup from ${date}:\n${list}\n\nThese family trees will go back to how they were then. Later changes to them will be lost. Restore?`))) return;
+    if (!await ask({
+      title: tr("ব্যাকআপ থেকে ফেরাবেন?", "Restore this backup?"), ok: tr("ফেরান", "Restore"), icon: ICON.upload, danger: true,
+      text: tr(
+        `${date} এর ব্যাকআপ:\n${list}\n\nএই বংশগুলো ব্যাকআপের অবস্থায় ফিরে যাবে। এরপরে করা পরিবর্তন মুছে যাবে।`,
+        `Backup from ${date}:\n${list}\n\nThese family trees will go back to how they were then. Later changes to them will be lost.`)
+    })) return;
     busy(true);
     note.textContent = tr("ফেরানো হচ্ছে… পাতাটি বন্ধ করবেন না।", "Restoring… keep this page open.");
     try {
@@ -923,6 +1068,9 @@ function adminPage() {
         ${stat(tr("প্রজন্ম", "Generations"), Math.max(0, ...trees.map(generations)))}
       </dl>
       <p class="error" id="error" role="alert"></p>
+      ${offline ? "" : `
+      <h2>${tr("সংশোধনের অনুরোধ", "Corrections")}</h2>
+      <div class="tiles" id="inbox"><p class="hint">${tr("আনা হচ্ছে…", "Loading…")}</p></div>`}
       <h2>${tr("বংশতালিকা", "Family trees")}</h2>
       <div class="tiles">
         <a class="glass tile" href="#/add">${tile(ICON.plus, tr("নতুন বংশ যোগ করুন", "Add a new family"), tr("তালিকা লিখে নতুন গাছ বানান", "Type a list to make a new tree"))}</a>
@@ -968,7 +1116,7 @@ function adminPage() {
     return;
   }
   $("logout").onclick = async () => { await store.logout(); await loadTrees(); route(); };
-  if (!offline) wireBackup();
+  if (!offline) { wireBackup(); loadInbox(); }
   app.querySelectorAll("[data-seed]").forEach(button => {
     button.onclick = async () => {
       const x = seeds.find(y => y.id === button.dataset.seed);
@@ -999,6 +1147,7 @@ async function route() {
   const [, page, id, person] = location.hash.split("/");
   const tree = trees.find(t => t.id === decodeURIComponent(id || ""));
   window.scrollTo(0, 0);
+  document.querySelectorAll("dialog.ask").forEach(d => d.close());
   onbeforeprint = onafterprint = onkeydown = null;
   document.querySelectorAll("nav a").forEach(a => {
     if (a.hash === "#/add") a.hidden = !store.isAdmin;

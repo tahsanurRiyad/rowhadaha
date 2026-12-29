@@ -6,6 +6,20 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == '0geW2MDY1IStFOGezCkTy5kREAH2';
     }
 
+    function text(field, min, max) {
+      let value = request.resource.data[field];
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    // সংশোধনের অনুরোধ: যে কেউ পাঠাতে পারে, দেখতে ও মুছতে পারে শুধু অ্যাডমিন
+    match /corrections/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['tree', 'person', 'personName', 'message', 'name', 'phone', 'at'])
+        && text('tree', 1, 100) && text('person', 1, 100) && text('personName', 1, 200)
+        && text('message', 1, 500) && text('name', 1, 60) && text('phone', 0, 20)
+        && request.resource.data.at == request.time;
+    }
+
     match /trees/{tree} {
       allow read: if true;
       allow write: if isAdmin();

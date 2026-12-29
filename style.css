@@ -352,6 +352,26 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 .notice { background: #ffe9b3a6; border-bottom-color: #e6c27a99; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .loading i { background: var(--glass-strong); border: 1px solid var(--edge); box-shadow: var(--shadow); }
 
+/* সংশোধনের অনুরোধ */
+.trap { position: absolute; left: -9999px; opacity: 0; }
+.request { display: flex; flex-direction: column; gap: 6px; padding: 16px; overflow-wrap: anywhere; }
+.request h3 { margin: 0; font-size: 1.05rem; color: var(--brand); }
+.request p { margin: 0; white-space: pre-wrap; }
+.request small { color: var(--muted); }
+.request .pair { margin-top: auto; padding-top: 6px; }
+
+/* নিশ্চিত করার জানালা */
+.ask { width: min(420px, 100% - 32px); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--edge); border-radius: 22px; background: var(--glass-strong); color: var(--ink); box-shadow: 0 30px 70px #0006; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.ask[open] { animation: in-up .18s ease-out; }
+.ask::backdrop { background: #3a0d1580; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.ask form { padding: 26px 24px 22px; text-align: center; }
+.ask h2 { margin: 0 0 6px; font-size: 1.25rem; color: var(--brand); }
+.ask p { margin: 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.ask input { margin-top: 6px; }
+.ask .pair { margin-top: 22px; }
+.ask.danger .mark { color: #fff; background: linear-gradient(135deg, #d0453c, #9d1f18); box-shadow: 0 10px 24px #b3261e55; }
+.ask.danger .btn.primary { background: #b3261e; box-shadow: 0 8px 20px #b3261e40; }
+
 /* যাঁরা স্বচ্ছতা কমাতে চান */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: #fff; --glass-strong: #fff; --blur: none; }
