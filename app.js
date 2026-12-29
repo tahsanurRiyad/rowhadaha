@@ -19,6 +19,8 @@ const ICON = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   download: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
   upload: svg('<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>'),
+  up: svg('<path d="m6 14 6-6 6 6"/>'),
+  down: svg('<path d="m6 10 6 6 6-6"/>'),
   trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   link: svg('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'),
   logout: svg('<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>'),
@@ -511,7 +513,8 @@ function treePage(t, focusId, keep) {
       ${p.notes.length ? `<ul class="notes">${p.notes.map(n => `<li>${esc(noteText(n))}</li>`).join("")}</ul>` : ""}
       ${canEdit(t) ? `<div class="pair admin">
         <button class="btn" data-act="edit">${ICON.edit} ${tr("সম্পাদনা", "Edit")}</button>
-        <button class="btn" data-act="child">+ ${tr("সন্তান যোগ", "Add child")}</button></div>` : ""}`);
+        <button class="btn" data-act="child">+ ${tr("সন্তান যোগ", "Add child")}</button></div>
+        ${p.children.length > 1 ? `<button class="btn wide order-open" data-act="order">${tr("সন্তানদের ক্রম সাজান", "Reorder children")}</button>` : ""}` : ""}`);
     info.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => show(t.people[b.dataset.go]); });
     act("branch").onclick = () => showBranch(p);
     act("share").onclick = e => share(p, e.currentTarget);
@@ -520,6 +523,7 @@ function treePage(t, focusId, keep) {
     if (!canEdit(t)) return;
     act("edit").onclick = () => form(p);
     act("child").onclick = () => form(null, p);
+    if (act("order")) act("order").onclick = () => reorder(p);
   };
 
   // সংশোধন পাঠানোর ফর্ম
@@ -619,6 +623,53 @@ function treePage(t, focusId, keep) {
     info.querySelectorAll("[data-go]").forEach(x => { x.onclick = () => show(t.people[x.dataset.go]); });
     act("again").onclick = () => relate(a);
     act("back").onclick = () => panel(a);
+  };
+
+  // ভাই-বোনদের বড় থেকে ছোট সাজানো
+  const reorder = parent => {
+    const list = [...parent.children];
+    const byYear = list.every(c => c.born);
+    sheet(`
+      <div class="who"><h2>${tr("সন্তানদের ক্রম", "Order of children")}</h2>
+        <p>${esc(tr(`${label(parent)} এর সন্তান। সবার বড় জন উপরে রাখুন।`, `Children of ${label(parent)}. Put the eldest at the top.`))}</p></div>
+      <ol class="order" id="order"></ol>
+      ${byYear ? `<button class="link" data-act="by-year">${tr("জন্ম সাল অনুযায়ী সাজান", "Sort by birth year")}</button>` : ""}
+      <p class="error" id="error" role="alert"></p>
+      <div class="actions">
+        <button class="btn primary" data-act="save">${tr("সংরক্ষণ", "Save")}</button>
+        <button class="btn" data-act="cancel">${tr("বাতিল", "Cancel")}</button>
+      </div>`);
+    const box = $("order");
+    const draw = () => {
+      box.innerHTML = list.map((c, i) => {
+        const move = (by, icon, text) => `<button class="btn icon" data-at="${i}" data-by="${by}" aria-label="${esc(`${label(c)}: ${text}`)}" title="${text}"${list[i + by] ? "" : " disabled"}>${icon}</button>`;
+        return `<li><span><b>${bn(i + 1)}. ${esc(label(c))}</b>${years(c) ? `<small>${years(c)}</small>` : ""}</span>
+          ${move(-1, ICON.up, tr("উপরে নিন", "Move up"))}${move(1, ICON.down, tr("নিচে নিন", "Move down"))}</li>`;
+      }).join("");
+    };
+    box.onclick = e => {
+      const button = e.target.closest("[data-by]");
+      if (!button) return;
+      const at = +button.dataset.at, by = +button.dataset.by;
+      [list[at], list[at + by]] = [list[at + by], list[at]];
+      draw();
+      // বারবার চাপা যায় যেন, একই মানুষের বোতামে ফোকাস থাকে
+      const same = box.children[at + by].querySelector(`[data-by="${by}"]`);
+      (same.disabled ? box.children[at + by].querySelector("button:not(:disabled)") : same).focus();
+    };
+    if (byYear) act("by-year").onclick = () => { list.sort((a, b) => a.born - b.born); draw(); };
+    act("cancel").onclick = () => panel(parent);
+    act("save").onclick = () => {
+      const ids = list.map(c => c.id);
+      // অন্য ডিভাইসে পরে যোগ হওয়া সন্তান শেষে থাকে
+      const rank = r => { const i = ids.indexOf(r.id); return i < 0 ? ids.length : i; };
+      save(() => change(d => {
+        const sorted = d.people.filter(r => r.p === parent.id).sort((a, b) => rank(a) - rank(b));
+        let next = 0;
+        d.people = d.people.map(r => r.p === parent.id ? sorted[next++] : r);
+      }), parent.id);
+    };
+    draw();
   };
 
   // p থাকলে সম্পাদনা, না থাকলে parent এর নতুন সন্তান

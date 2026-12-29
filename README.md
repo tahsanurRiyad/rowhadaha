@@ -23,6 +23,7 @@ Live site: https://tahsanurriyad.github.io/rowhadaha/
 
 - Tap a person → **সম্পাদনা** to change name, notes, photo or phone, or to delete.
 - **+ সন্তান যোগ** adds a child.
+- **সন্তানদের ক্রম সাজান** (on the parent) puts siblings in order, eldest first.
 - The pencil button above a tree renames or deletes the whole tree.
 - **নতুন বংশ** adds a family from a typed list.
 

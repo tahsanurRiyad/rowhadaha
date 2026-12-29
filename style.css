@@ -380,6 +380,14 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .pair.years label { flex: 1; min-width: 0; }
 
+/* সন্তানদের ক্রম */
+.order-open { margin-top: 8px; }
+.order { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.order li { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 10px; background: #ffffff99; }
+.order span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.order small { display: block; color: var(--muted); }
+.order .btn:disabled { opacity: .3; cursor: default; }
+
 /* যাঁরা স্বচ্ছতা কমাতে চান */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: #fff; --glass-strong: #fff; --blur: none; }
