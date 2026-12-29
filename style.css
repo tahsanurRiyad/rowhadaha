@@ -438,6 +438,22 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 .ask.edit label.check input { flex: none; margin-top: 3px; }
 @media (max-width: 440px) { nav a { padding: 6px; font-size: .85rem; } nav { overflow-x: auto; min-width: 0; } }
 
+/* ড্যাশবোর্ডের অংশগুলো */
+.admin-section { margin-top: 28px; padding-top: 20px; border-top: 1px solid #3a0d1524; }
+.admin-page .admin-section > h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1.4rem; }
+.count { min-width: 22px; padding: 0 6px; border-radius: 999px; background: #b3261e; color: #fff; font-size: .8rem; line-height: 22px; text-align: center; }
+.embed h3 { margin: 14px 0 8px; }
+.admin-page .embed .page { max-width: none; padding: 0; }
+.embed .page > h1, .embed .page > .lead, .embed #join { display: none; }
+.admin-page .embed .section-head h2 { margin: 0; font-size: 1.1rem; }
+.embed .section-head { margin: 20px 0 10px; }
+.embed .section-head:first-of-type { margin-top: 0; }
+.embed .loading { padding: 24px 0; }
+.family { display: flex; flex-direction: column; gap: 4px; padding: 16px; }
+.family h3 { margin: 0; font-size: 1.05rem; color: var(--brand); }
+.family small { color: var(--muted); }
+.family .pair { flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
+
 /* যাঁরা স্বচ্ছতা কমাতে চান */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: #fff; --glass-strong: #fff; --blur: none; }

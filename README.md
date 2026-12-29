@@ -40,6 +40,10 @@ On the **অ্যাডমিন** page:
 
 The file contains phone numbers. Keep it private and never add it to this repository.
 
+## Admin dashboard
+
+The **অ্যাডমিন** page has sections: **অপেক্ষমাণ** (donor sign-ups and corrections), **বংশ**, **রক্তদাতা**, **গ্রাম** and **ব্যাকআপ**. People inside a tree are still edited by opening the tree and tapping them.
+
 ## Village page
 
 Log in, open **গ্রাম**, and use the buttons to write the history, add notable people and upload photos. Publish the current `firestore.rules` first. Photos are stored in Firestore, so the free plan's 1 GB limit applies. Restoring a backup brings village items back but does not remove ones added later.

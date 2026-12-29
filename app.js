@@ -917,8 +917,7 @@ function recentlySent() {
 }
 
 // অ্যাডমিন পাতায় সংশোধনের অনুরোধগুলো
-async function loadInbox() {
-  const box = document.getElementById("inbox");
+async function loadInbox(box, onCount) {
   let items;
   try { items = await store.corrections(); }
   catch (err) {
@@ -929,6 +928,7 @@ async function loadInbox() {
     return;
   }
   const draw = () => {
+    onCount(items.length);
     box.innerHTML = items.map(c => {
       const t = trees.find(x => x.id === c.tree), p = t?.people.find(x => x.id === c.person);
       return `<article class="glass request">
@@ -1123,10 +1123,143 @@ function wireBackup() {
   };
 }
 
-function adminPage() {
+// অপেক্ষমাণ কাজ: রক্তদাতার নাম ও সংশোধনের অনুরোধ
+function pendingSection(panel, state, approved) {
+  panel.innerHTML = `<h3>${tr("রক্তদাতার অনুমোদন", "Donor sign-ups")}</h3><div id="sign-ups">${loadingHtml()}</div>
+    <h3>${tr("সংশোধনের অনুরোধ", "Corrections")}</h3><div class="tiles" id="inbox"><p class="hint">${tr("আনা হচ্ছে…", "Loading…")}</p></div>`;
+  const signUps = panel.querySelector("#sign-ups"), inbox = panel.querySelector("#inbox");
+  const counts = { donors: 0, corrections: 0 };
+  const count = (key, n) => {
+    counts[key] = n;
+    const total = counts.donors + counts.corrections, badge = document.getElementById("pending-count");
+    if (badge && panel.isConnected) { badge.textContent = bn(total); badge.hidden = !total; }
+  };
+  loadInbox(inbox, n => count("corrections", n));
+
+  const draw = () => {
+    count("donors", state.requests.length);
+    signUps.innerHTML = state.failed ? `<p class="error">${tr("আনা যায়নি। ইন্টারনেট ও Firebase নিয়ম দেখে পাতাটি আবার খুলুন।", "Could not load. Check your internet and Firebase rules, then reload.")}</p>`
+      : state.requests.length ? requestCards(state) : `<p class="hint">${tr("কেউ অনুমোদনের অপেক্ষায় নেই।", "No one is waiting for approval.")}</p>`;
+  };
+  signUps.onclick = async e => {
+    const button = e.target.closest("[data-approve], [data-reject]");
+    if (!button) return;
+    const { approve, reject } = button.dataset;
+    try {
+      if (approve) { button.disabled = true; await approveDonor(state, approve); approved(); }
+      else {
+        if (!await confirmRemove()) return;
+        await store.rejectDonor(reject);
+        state.requests = state.requests.filter(r => r.id !== reject);
+      }
+      draw();
+    } catch (err) { button.disabled = false; failed(err); }
+  };
+  draw();
+}
+
+// বংশ: খোলা, নাম বদলানো, মোছা
+function familiesSection(panel) {
   const waiting = seeds.filter(x => !trees.some(t => t.id === x.id && !t.seed));
-  // বাম পাশে আইকন, উপরে শিরোনাম, নিচে ছোট বর্ণনা
-  const tile = (icon, title, text) => `<span class="badge">${icon}</span><span><b>${title}</b><small>${text}</small></span>`;
+  panel.innerHTML = `
+    <p class="hint">${tr("কাউকে যোগ বা সম্পাদনা করতে বংশ খুলে তাঁর উপর চাপ দিন।", "To add or edit a person, open a tree and tap them.")}</p>
+    <div class="tiles">
+      <a class="glass tile" href="#/add">${tile(ICON.plus, tr("নতুন বংশ যোগ করুন", "Add a new family"), tr("তালিকা লিখে নতুন গাছ বানান", "Type a list to make a new tree"))}</a>
+      ${trees.map(t => `<article class="glass family">
+        <h3>${esc(titleOf(t))}</h3>
+        <small>${bn(named(t))} ${tr("জন", "people")}, ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}</small>
+        <div class="pair">
+          <a class="btn primary" href="${url(t)}">${tr("খুলুন", "Open")}</a>
+          ${canEdit(t) ? `<button class="btn" data-rename="${esc(t.id)}">${tr("নাম বদলান", "Rename")}</button>
+          <button class="btn danger" data-drop="${esc(t.id)}">${tr("মুছুন", "Delete")}</button>` : ""}
+        </div>
+      </article>`).join("")}
+      ${waiting.length && !offline ? waiting.map(x => `<button class="glass tile" data-seed="${esc(x.id)}">${tile(ICON.upload, tr("ডাটাবেসে তুলুন", "Copy to the database"), esc(titleOf(x)))}</button>`).join("") : ""}
+    </div>`;
+
+  panel.onclick = async e => {
+    const button = e.target.closest("[data-seed], [data-rename], [data-drop]");
+    if (!button) return;
+    const { seed, rename, drop } = button.dataset;
+    const t = trees.find(x => x.id === (rename || drop));
+    try {
+      if (seed) {
+        const x = seeds.find(y => y.id === seed);
+        button.disabled = true;
+        await store.createTree(x.id, { title: x.title, updated: x.updated || "", people: x.people });
+        await loadTrees();
+        location.hash = `#/tree/${x.id}`;
+      } else if (rename) {
+        editDialog(tr("বংশের নাম", "Family name"), `
+          ${field("title", tr("বাংলা", "Bangla"), t.title, "required")}
+          ${field("titleEn", tr("ইংরেজি", "English"), t.titleEn)}`,
+          async f => {
+            const title = f.title.value.trim(), titleEn = f.titleEn.value.trim();
+            if (!title) return;
+            await store.updateTree(t.id, d => { d.title = title; d.titleEn = titleEn; });
+            Object.assign(t, { title, titleEn });
+            familiesSection(panel);
+          });
+      } else {
+        if (!await ask({
+          title: tr("পুরো বংশ মুছবেন?", "Delete the whole family?"), ok: tr("পুরো বংশ মুছুন", "Delete family"), danger: true,
+          text: tr(`"${t.title}" এর ${bn(t.people.length)} জনের সব তথ্য মুছে যাবে। ফেরানো যাবে না।`,
+            `All ${t.people.length} people in "${titleOf(t)}" will be deleted. This cannot be undone.`)
+        })) return;
+        button.disabled = true;
+        await store.removeTree(t.id);
+        await loadTrees();
+        adminPage();
+      }
+    } catch (err) {
+      button.disabled = false;
+      failed(err);
+    }
+  };
+}
+
+function backupSection(panel) {
+  panel.innerHTML = `
+    <p class="hint">${tr("ফাইলে ফোন নম্বর ও ঠিকানাও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers and addresses. Keep it somewhere safe and do not share it.")}</p>
+    <div class="tiles">
+      <button class="glass tile" id="backup">${tile(ICON.download, tr("ব্যাকআপ ডাউনলোড", "Download backup"), tr("সব তথ্য একটি ফাইলে রাখুন", "Save everything to one file"))}</button>
+      <button class="glass tile" id="restore-button">${tile(ICON.upload, tr("ব্যাকআপ থেকে ফেরান", "Restore from backup"), tr("আগের ফাইল থেকে তথ্য ফিরিয়ে আনুন", "Bring data back from a saved file"))}</button>
+      <input id="restore" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p class="hint" id="backup-note" role="status"></p>
+    <p class="error" id="backup-error" role="alert"></p>`;
+  wireBackup();
+}
+
+// বাম পাশে আইকন, উপরে শিরোনাম, নিচে ছোট বর্ণনা
+const tile = (icon, title, text) => `<span class="badge">${icon}</span><span><b>${title}</b><small>${text}</small></span>`;
+
+const ADMIN_SECTIONS = [
+  ["pending", "অপেক্ষমাণ", "Pending"],
+  ["families", "বংশ", "Families"],
+  ["donors", "রক্তদাতা", "Blood donors"],
+  ["village", "গ্রাম", "Village page"],
+  ["backup", "ব্যাকআপ", "Backup"]
+];
+
+// প্রতিটি অংশ নিজের ঘরে আঁকে
+async function fillSections() {
+  const box = id => document.getElementById(`admin-${id}`);
+  const pending = box("pending"), families = box("families"), donors = box("donors"), village = box("village");
+  familiesSection(families);
+  if (offline) return;
+  backupSection(box("backup"));
+  donors.innerHTML = village.innerHTML = pending.innerHTML = loadingHtml();
+  loadVillage().then(({ items, failed }) => { if (village.isConnected) drawVillage(items, failed, village); });
+  const state = await loadBlood();
+  if (!donors.isConnected) return;
+  state.hideRequests = true;
+  const drawDonors = () => drawBlood(state, donors);
+  drawDonors();
+  pendingSection(pending, state, drawDonors);
+}
+
+function adminPage() {
   const stat = (label, n) => `<div class="glass"><dt>${label}</dt><dd>${bn(n)}</dd></div>`;
 
   const loginView = () => `
@@ -1153,7 +1286,7 @@ function adminPage() {
       <header class="admin-head">
         <div>
           <h1>${tr("অ্যাডমিন প্যানেল", "Admin panel")}</h1>
-          <p>${tr("বংশ খুলে যে কারও উপর চাপ দিয়ে সম্পাদনা করুন।", "Open a tree and tap anyone to edit.")}</p>
+          <p>${tr("অপেক্ষমাণ কাজ ও সব সম্পাদনা এক জায়গায়।", "Everything pending and every edit in one place.")}</p>
         </div>
         <button class="btn" id="logout">${ICON.logout} ${tr("লগআউট", "Log out")}</button>
       </header>
@@ -1163,27 +1296,11 @@ function adminPage() {
         ${stat(tr("মানুষ", "People"), trees.reduce((n, t) => n + named(t), 0))}
         ${stat(tr("প্রজন্ম", "Generations"), Math.max(0, ...trees.map(generations)))}
       </dl>
-      <p class="error" id="error" role="alert"></p>
-      ${offline ? "" : `
-      <h2>${tr("সংশোধনের অনুরোধ", "Corrections")}</h2>
-      <div class="tiles" id="inbox"><p class="hint">${tr("আনা হচ্ছে…", "Loading…")}</p></div>`}
-      <h2>${tr("বংশতালিকা", "Family trees")}</h2>
-      <div class="tiles">
-        <a class="glass tile" href="#/add">${tile(ICON.plus, tr("নতুন বংশ যোগ করুন", "Add a new family"), tr("তালিকা লিখে নতুন গাছ বানান", "Type a list to make a new tree"))}</a>
-        <a class="glass tile" href="#/blood">${tile(ICON.drop, tr("রক্তদাতা", "Blood donors"), `<span id="waiting">${tr("তালিকা ও অনুরোধ", "List and sign-ups")}</span>`)}</a>
-        ${trees.map(t => `<a class="glass tile" href="${url(t)}">${tile(ICON.edit, esc(titleOf(t)), `${bn(named(t))} ${tr("জন", "people")}, ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}`)}</a>`).join("")}
-        ${waiting.length && !offline ? waiting.map(x => `<button class="glass tile" data-seed="${esc(x.id)}">${tile(ICON.upload, tr("ডাটাবেসে তুলুন", "Copy to the database"), esc(titleOf(x)))}</button>`).join("") : ""}
-      </div>
-      ${offline ? "" : `
-      <h2>${tr("ব্যাকআপ", "Backup")}</h2>
-      <p class="hint">${tr("ফাইলে ফোন নম্বর ও ঠিকানাও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers and addresses. Keep it somewhere safe and do not share it.")}</p>
-      <div class="tiles">
-        <button class="glass tile" id="backup">${tile(ICON.download, tr("ব্যাকআপ ডাউনলোড", "Download backup"), tr("সব তথ্য একটি ফাইলে রাখুন", "Save everything to one file"))}</button>
-        <button class="glass tile" id="restore-button">${tile(ICON.upload, tr("ব্যাকআপ থেকে ফেরান", "Restore from backup"), tr("আগের ফাইল থেকে তথ্য ফিরিয়ে আনুন", "Bring data back from a saved file"))}</button>
-        <input id="restore" type="file" accept=".json,application/json" hidden>
-      </div>
-      <p class="hint" id="backup-note" role="status"></p>
-      <p class="error" id="backup-error" role="alert"></p>`}
+      ${ADMIN_SECTIONS.filter(([id]) => !offline || id === "families").map(([id, bangla, english]) => `
+        <section class="admin-section">
+          <h2>${tr(bangla, english)}${id === "pending" ? ` <span class="count" id="pending-count" hidden></span>` : ""}</h2>
+          <div class="embed" id="admin-${id}"></div>
+        </section>`).join("")}
     </section>`;
 
   app.innerHTML = store.isAdmin ? panelView() : loginView();
@@ -1213,29 +1330,7 @@ function adminPage() {
     return;
   }
   $("logout").onclick = async () => { await store.logout(); await loadTrees(); route(); };
-  if (!offline) {
-    wireBackup();
-    loadInbox();
-    store.donorRequests().then(list => {
-      const note = $("waiting");
-      if (note && list.length) note.textContent = tr(`${bn(list.length)}টি অনুরোধ অপেক্ষায়`, `${list.length} waiting for approval`);
-    }).catch(err => console.error(err));
-  }
-  app.querySelectorAll("[data-seed]").forEach(button => {
-    button.onclick = async () => {
-      const x = seeds.find(y => y.id === button.dataset.seed);
-      button.disabled = true;
-      try {
-        await store.createTree(x.id, { title: x.title, updated: x.updated || "", people: x.people });
-        await loadTrees();
-        location.hash = `#/tree/${x.id}`;
-      } catch (err) {
-        console.error(err);
-        $("error").textContent = tr("তোলা যায়নি। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।", "Could not copy. Check that the Firestore rules are published.");
-        button.disabled = false;
-      }
-    };
-  });
+  fillSections();
 }
 
 // ডাটাবেস থেকে আনে; না পারলে বা ফাঁকা হলে আগে থেকে রাখা তালিকা

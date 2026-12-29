@@ -109,17 +109,21 @@ function viewPhoto(photos, start) {
   show();
 }
 
-async function villagePage() {
-  app.innerHTML = `<div class="loading" role="status" aria-label="${tr("লোড হচ্ছে…", "Loading…")}"><i></i><i></i></div>`;
+async function loadVillage() {
   let items = [], failed = false;
   try { items = await store.village(); }
   catch (err) { console.error(err); failed = true; }
-  // আনতে আনতে অন্য পাতায় চলে গেলে আর আঁকবে না
-  if (location.hash.split("/")[1] !== "village") return;
-  drawVillage(items, failed);
+  return { items, failed };
 }
 
-function drawVillage(items, failed) {
+async function villagePage() {
+  app.innerHTML = loadingHtml();
+  const { items, failed } = await loadVillage();
+  // আনতে আনতে অন্য পাতায় চলে গেলে আর আঁকবে না
+  if (location.hash.split("/")[1] === "village") drawVillage(items, failed);
+}
+
+function drawVillage(items, failed, host = app) {
   const admin = store.isAdmin && !failed;
   const history = items.find(x => x.id === "history");
   const people = items.filter(x => x.type === "person").sort((a, b) => a.at - b.at);
@@ -133,7 +137,7 @@ function drawVillage(items, failed) {
     <button class="btn danger" data-remove="${esc(id)}">${tr("মুছুন", "Remove")}</button></div>` : "";
   const empty = `<p class="hint">${tr("শীঘ্রই আসছে।", "Coming soon.")}</p>`;
 
-  app.innerHTML = `
+  host.innerHTML = `
     <section class="page village">
       <h1>${tr("আমাদের রৌহাদহ", "Our Rowhadaha")}</h1>
       ${failed ? `<p class="glass alert error">${tr("তথ্য আনা যায়নি। ইন্টারনেট দেখে পাতাটি আবার খুলুন।", "Could not load. Check your internet and reload.")}</p>` : ""}
@@ -158,7 +162,7 @@ function drawVillage(items, failed) {
       </figure>`).join("")}</div>` : empty}
     </section>`;
 
-  const redraw = () => drawVillage(items, failed);
+  const redraw = () => drawVillage(items, failed, host);
   const put = item => {
     const at = items.findIndex(x => x.id === item.id);
     if (at >= 0) items[at] = item; else items.push(item);
@@ -214,12 +218,12 @@ function drawVillage(items, failed) {
     });
 
   if (admin) {
-    document.getElementById("edit-history").onclick = editHistory;
-    document.getElementById("add-person").onclick = () => editPerson();
-    document.getElementById("add-photo").onclick = addPhotos;
+    host.querySelector("#edit-history").onclick = editHistory;
+    host.querySelector("#add-person").onclick = () => editPerson();
+    host.querySelector("#add-photo").onclick = addPhotos;
   }
 
-  app.querySelector(".village").onclick = async e => {
+  host.querySelector(".village").onclick = async e => {
     const view = e.target.closest("[data-view]"), edit = e.target.closest("[data-edit]"), remove = e.target.closest("[data-remove]");
     if (view) viewPhoto(photos, +view.dataset.view);
     else if (edit) editPerson(items.find(x => x.id === edit.dataset.edit));
