@@ -1277,6 +1277,8 @@ function adminPage() {
           </div>
           <p class="error" id="error" role="alert"></p>
           <button class="btn primary wide">${tr("লগইন", "Log in")}</button>
+          <button type="button" class="link" id="forgot">${tr("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}</button>
+          <p class="hint" id="reset-note" role="status"></p>
         </form>
       </div>
     </section>`;
@@ -1313,9 +1315,36 @@ function adminPage() {
       eye.setAttribute("aria-pressed", show);
       eye.innerHTML = show ? ICON.eyeOff : ICON.eye;
     };
+    $("forgot").onclick = async () => {
+      const email = $("email"), note = $("reset-note"), button = $("forgot");
+      $("error").textContent = note.textContent = "";
+      if (!email.value.trim() || !email.checkValidity()) {
+        $("error").textContent = tr("আগে উপরে আপনার ইমেইল লিখুন।", "Enter your email above first.");
+        email.focus();
+        return;
+      }
+      button.disabled = true;
+      try {
+        await store.resetPassword(email.value.trim(), lang);
+      } catch (err) {
+        // অ্যাকাউন্ট আছে কিনা তা জানানো হয় না
+        if (err.code !== "auth/user-not-found") {
+          console.error(err);
+          $("error").textContent = err.code === "auth/too-many-requests"
+            ? tr("অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।", "Too many tries. Wait a while and try again.")
+            : tr("পাঠানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "Not sent. Check your internet and try again.");
+          button.disabled = false;
+          return;
+        }
+      }
+      note.textContent = tr("এই ইমেইলে অ্যাকাউন্ট থাকলে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। স্প্যাম ফোল্ডারও দেখুন।",
+        "If this email has an account, a link to reset the password has been sent. Check your spam folder too.");
+      // বারবার চাপা ঠেকাতে
+      setTimeout(() => { button.disabled = false; }, 60000);
+    };
     app.querySelector("form").onsubmit = async e => {
       e.preventDefault();
-      $("error").textContent = "";
+      $("error").textContent = $("reset-note").textContent = "";
       try {
         await store.login($("email").value.trim(), $("password").value);
         await loadTrees();

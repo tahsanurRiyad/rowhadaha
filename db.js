@@ -87,6 +87,12 @@ const store = (() => {
       this.isAdmin = true;
     },
 
+    // ইমেইলে পাসওয়ার্ড বদলানোর লিংক পাঠায়
+    resetPassword(email, language) {
+      auth.languageCode = language;
+      return limit(au.sendPasswordResetEmail(auth, email), 20000);
+    },
+
     async logout() {
       this.isAdmin = false;
       await au.signOut(auth);

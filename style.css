@@ -324,6 +324,9 @@ input:not([type="file"]), textarea { background: #ffffffb3; }
 .field button svg { width: 20px; height: 20px; }
 .auth .btn.wide { min-height: 48px; margin-top: 4px; }
 .auth .error { margin-bottom: 10px; }
+.auth .link { align-self: center; margin-top: 10px; font-weight: 600; }
+.auth .link:disabled { opacity: .5; cursor: default; }
+.auth .hint:not(:empty) { margin-top: 8px; text-align: center; color: var(--ink); }
 @media (max-width: 700px) { .auth { min-height: calc(100dvh - 58px); } }
 
 /* অ্যাডমিন প্যানেল */

@@ -58,6 +58,10 @@ Anyone can tap a person → **ভুল বা বাদ পড়া তথ্�
 
 Publish the current `firestore.rules` in the Firebase console first, or sending fails. The form limits repeat sends, but a determined spammer can get around that; turn on Firebase App Check if it happens.
 
+## Forgot password
+
+On the login page, type the admin email and press **পাসওয়ার্ড ভুলে গেছেন?**. Firebase emails a reset link; check the spam folder. The admin email must be a mailbox you can open.
+
 ## Who sees what
 
 - Names, notes and photos: everyone.
