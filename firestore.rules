@@ -11,6 +11,12 @@ service cloud.firestore {
       return value is string && value.size() >= min && value.size() <= max;
     }
 
+    // গ্রামের ইতিহাস, কৃতি মানুষ ও ছবি
+    match /village/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // সংশোধনের অনুরোধ: যে কেউ পাঠাতে পারে, দেখতে ও মুছতে পারে শুধু অ্যাডমিন
     match /corrections/{id} {
       allow read, delete: if isAdmin();

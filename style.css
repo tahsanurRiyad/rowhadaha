@@ -388,6 +388,35 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 .order small { display: block; color: var(--muted); }
 .order .btn:disabled { opacity: .3; cursor: default; }
 
+/* গ্রামের পাতা */
+.about .more { margin-top: 16px; }
+.village h1 { margin: 16px 0 0; color: var(--brand); font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 32px 0 12px; }
+.section-head h2 { margin: 0; color: var(--brand); font-size: 1.35rem; }
+.history { padding: 8px clamp(16px, 4vw, 32px); }
+.history p { max-width: 75ch; white-space: pre-line; overflow-wrap: anywhere; }
+.notables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.notable { display: flex; flex-direction: column; padding: 22px 18px 16px; text-align: center; overflow-wrap: anywhere; }
+.notable h3 { margin: 12px 0 4px; color: var(--brand); }
+.notable p { margin: 0 0 12px; color: var(--muted); white-space: pre-line; }
+.village .pair { margin-top: auto; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 230px), 1fr)); gap: 14px; }
+.gallery figure { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px; }
+.gallery figcaption { padding: 0 4px; font-size: .9rem; overflow-wrap: anywhere; }
+.shot { display: block; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #0000000f; aspect-ratio: 4 / 3; }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ask.edit { width: min(520px, 100% - 32px); }
+.ask.edit form { text-align: left; }
+.ask.edit label { display: block; margin: 10px 0 0; font-weight: 600; }
+.ask.edit input, .ask.edit textarea { font-weight: 400; }
+.ask.edit input[type="file"] { display: block; width: 100%; margin-top: 4px; }
+.ask.edit .hint, .ask.edit .error { margin-top: 10px; }
+.ask.viewer { width: min(1000px, 100% - 24px); padding: 12px; text-align: center; }
+.viewer img { display: block; max-width: 100%; max-height: calc(100dvh - 180px); margin: 0 auto; border-radius: 12px; }
+.viewer p { margin: 8px 0 0; }
+.viewer .pair { margin-top: 12px; }
+@media (max-width: 700px) { nav a[href="#/add"] { display: none; } }
+
 /* যাঁরা স্বচ্ছতা কমাতে চান */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: #fff; --glass-strong: #fff; --blur: none; }

@@ -6,6 +6,8 @@
     trees/{বংশ}/photos/{ব্যক্তি}   { src }     সবাই দেখে
     trees/{বংশ}/phones/{ব্যক্তি}   { phone }   শুধু অ্যাডমিন
     trees/{বংশ}/addresses/{ব্যক্তি} { address } শুধু অ্যাডমিন
+    village/{id}              { type: history|person|photo, ... }   সবাই দেখে
+    village/{id}/full/image   { src }   ছবিঘরের বড় ছবি, চাপ দিলে আনা হয়
     corrections/{id}  { tree, person, personName, message, name, phone, at }   যে কেউ পাঠায়, শুধু অ্যাডমিন দেখে
 */
 const store = (() => {
@@ -52,6 +54,9 @@ const store = (() => {
   }
 
   const KINDS = [["photos", "src"], ["phones", "phone"], ["addresses", "address"]];
+
+  const villageRef = id => fs.doc(db, "village", id);
+  const fullRef = id => fs.doc(db, "village", id, "full", "image");
 
   return {
     isAdmin: false,
@@ -144,6 +149,39 @@ const store = (() => {
         await writeAll(kinds.flatMap(([kind], i) =>
           Object.keys(old[i]).filter(pid => !(pid in t[kind])).map(pid => [subRef(t.id, kind, pid)])));
       }
+    },
+
+    // গ্রামের পাতা
+    async village() {
+      const snap = await limit(fs.getDocsFromServer(fs.collection(db, "village")), 20000);
+      return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    },
+    newVillageId: () => fs.doc(fs.collection(db, "village")).id,
+    async villageFull(id) {
+      const snap = await limit(fs.getDoc(fullRef(id)), 30000);
+      return snap.data()?.src || "";
+    },
+    saveVillage(id, data, full) {
+      const batch = fs.writeBatch(db);
+      batch.set(villageRef(id), data);
+      if (full) batch.set(fullRef(id), { src: full });
+      return limit(batch.commit(), 60000);
+    },
+    removeVillage(id) {
+      const batch = fs.writeBatch(db);
+      batch.delete(villageRef(id));
+      batch.delete(fullRef(id));
+      return limit(batch.commit());
+    },
+    async backupVillage() {
+      const out = [];
+      for (const { id, ...data } of await this.village())
+        out.push({ id, data, full: data.type === "photo" ? await this.villageFull(id) : "" });
+      return out;
+    },
+    // ফাইলের জিনিসগুলো ফিরিয়ে আনে; পরে যোগ করা কিছু মোছে না
+    async restoreVillage(items) {
+      for (const x of items) await this.saveVillage(x.id, x.data, x.full);
     },
 
     // আত্মীয়দের পাঠানো সংশোধন

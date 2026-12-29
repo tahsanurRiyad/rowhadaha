@@ -325,6 +325,7 @@ const aboutVillage = () => `
         <div><dt>${tr("উপজেলা", "Upazila")}</dt><dd>${tr("সারিয়াকান্দি", "Sariakandi")}</dd></div>
         <div><dt>${tr("জেলা", "District")}</dt><dd>${tr("বগুড়া", "Bogura")}</dd></div>
       </dl>
+      <a class="btn more" href="#/village">${tr("ইতিহাস, কৃতি মানুষ ও ছবি", "History, people and photos")}</a>
     </div>
   </section>`;
 
@@ -1031,7 +1032,10 @@ function readBackup(text) {
     && file.trees.every(t => isId(t?.id) && typeof t.data?.title === "string" && Array.isArray(t.data.people)
       && t.data.people.every(r => isId(r?.id) && typeof r.n === "string")
       && extras(t.photos, v => v.startsWith("data:image/")) && extras(t.phones, () => true)
-      && (t.addresses === undefined || extras(t.addresses, () => true)));
+      && (t.addresses === undefined || extras(t.addresses, () => true)))
+    && (file.village === undefined || (Array.isArray(file.village) && file.village.every(x => isId(x?.id)
+      && isObject(x.data) && ["history", "person", "photo"].includes(x.data.type)
+      && [x.full, x.data.thumb, x.data.photo].every(s => !s || (typeof s === "string" && s.startsWith("data:image/"))))));
   if (!good) throw new Error("bad-backup");
   return file;
 }
@@ -1039,7 +1043,8 @@ function readBackup(text) {
 async function downloadBackup() {
   const trees = await store.backup();
   if (!trees.length) throw new Error("empty");
-  const json = JSON.stringify({ app: "rowhadaha", version: 1, saved: new Date().toISOString(), trees });
+  const village = await store.backupVillage();
+  const json = JSON.stringify({ app: "rowhadaha", version: 1, saved: new Date().toISOString(), trees, village });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
   a.download = `rowhadaha-backup-${new Date().toLocaleDateString("en-CA")}.json`;
@@ -1087,7 +1092,8 @@ function wireBackup() {
       return;
     }
     const date = new Date(file.saved).toLocaleString(tr("bn-BD", "en-GB"), { dateStyle: "medium", timeStyle: "short" });
-    const list = file.trees.map(t => `• ${t.data.title} (${bn(t.data.people.length)})`).join("\n");
+    const list = file.trees.map(t => `• ${t.data.title} (${bn(t.data.people.length)})`)
+      .concat(file.village?.length ? [tr(`• গ্রামের পাতা (${bn(file.village.length)})`, `• Village page (${file.village.length} items)`)] : []).join("\n");
     if (!await ask({
       title: tr("ব্যাকআপ থেকে ফেরাবেন?", "Restore this backup?"), ok: tr("ফেরান", "Restore"), icon: ICON.upload, danger: true,
       text: tr(
@@ -1098,6 +1104,7 @@ function wireBackup() {
     note.textContent = tr("ফেরানো হচ্ছে… পাতাটি বন্ধ করবেন না।", "Restoring… keep this page open.");
     try {
       await store.restore(file.trees);
+      if (file.village) await store.restoreVillage(file.village);
       await loadTrees();
       busy(false);
       note.textContent = tr("ব্যাকআপ থেকে ফেরানো হয়েছে।", "Restored from the backup.");
@@ -1234,13 +1241,14 @@ async function route() {
   onbeforeprint = onafterprint = onkeydown = null;
   document.querySelectorAll("nav a").forEach(a => {
     if (a.hash === "#/add") a.hidden = !store.isAdmin;
-    a.toggleAttribute("aria-current", a.hash === (["add", "admin"].includes(page) ? `#/${page}` : "#/"));
+    a.toggleAttribute("aria-current", a.hash === (["add", "admin", "village"].includes(page) ? `#/${page}` : "#/"));
   });
   if (page === "tree" && tree) {
     try { await loadExtras(tree); } catch (err) { console.error(err); }
     // লোড হতে হতে অন্য পাতায় চলে গেলে আর আঁকবে না
     if (location.hash.split("/")[2] === id) treePage(tree, person);
   }
+  else if (page === "village") villagePage();
   else if (page === "add" && store.isAdmin) addPage();
   else if (page === "admin" || page === "add") adminPage();
   else home();
