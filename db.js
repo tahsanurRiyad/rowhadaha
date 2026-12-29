@@ -19,14 +19,14 @@ const store = (() => {
   const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
   let fs, au, db, auth;
 
-  const limit = promise => Promise.race([promise,
-    new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 10000))]);
+  const limit = (promise, ms = 10000) => Promise.race([promise,
+    new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 
   const treeRef = id => fs.doc(db, "trees", id);
   const subRef = (id, kind, pid) => fs.doc(db, "trees", id, kind, pid);
 
   async function readSub(id, kind, field) {
-    const snap = await limit(fs.getDocs(fs.collection(db, "trees", id, kind)));
+    const snap = await limit(fs.getDocsFromServer(fs.collection(db, "trees", id, kind)));
     return Object.fromEntries(snap.docs.map(d => [d.id, d.data()[field]]));
   }
 
@@ -38,6 +38,18 @@ const store = (() => {
       await batch.commit();
     }
   }
+
+  // [ref, data] এর তালিকা লেখে, data না থাকলে মুছে ফেলে। ছবি ভারী, তাই অল্প অল্প করে।
+  async function writeAll(writes) {
+    for (let i = 0; i < writes.length; i += 100) {
+      const batch = fs.writeBatch(db);
+      for (const [ref, data] of writes.slice(i, i + 100)) data ? batch.set(ref, data) : batch.delete(ref);
+      // সংযোগ না থাকলে commit অনন্তকাল অপেক্ষা করে
+      await limit(batch.commit(), 60000);
+    }
+  }
+
+  const KINDS = [["photos", "src"], ["phones", "phone"]];
 
   return {
     isAdmin: false,
@@ -105,6 +117,29 @@ const store = (() => {
 
     removePeople: (id, pids) =>
       removeAll(pids.flatMap(p => [subRef(id, "photos", p), subRef(id, "phones", p)])),
+
+    // সব বংশ, ছবি ও ফোন নম্বর (শুধু অ্যাডমিন)
+    async backup() {
+      const out = [];
+      for (const { id, ...data } of await this.listTrees()) {
+        const [photos, phones] = await Promise.all(KINDS.map(([kind, field]) => readSub(id, kind, field)));
+        out.push({ id, data, photos, phones });
+      }
+      return out;
+    },
+
+    // ফাইলের প্রতিটি বংশ হুবহু আগের মতো করে। ফাইলে নেই এমন বংশে হাত দেয় না।
+    async restore(trees) {
+      for (const t of trees) {
+        const old = await Promise.all(KINDS.map(([kind, field]) => readSub(t.id, kind, field)));
+        // আগে সব লেখে, তারপর বাড়তিগুলো মোছে; মাঝপথে থামলে কিছু হারায় না
+        await writeAll(KINDS.flatMap(([kind, field]) =>
+          Object.entries(t[kind]).map(([pid, v]) => [subRef(t.id, kind, pid), { [field]: v }])));
+        await limit(fs.setDoc(treeRef(t.id), t.data), 60000);
+        await writeAll(KINDS.flatMap(([kind], i) =>
+          Object.keys(old[i]).filter(pid => !(pid in t[kind])).map(pid => [subRef(t.id, kind, pid)])));
+      }
+    },
 
     async removeTree(id) {
       const subs = await Promise.all(["photos", "phones"].map(k => fs.getDocs(fs.collection(db, "trees", id, k))));

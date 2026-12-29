@@ -42,6 +42,8 @@ nav a:hover, nav a[aria-current] { background: #ffffff1f; color: #fff; }
 .narrow { max-width: 460px; padding-top: 32px; }
 .narrow h1 { margin: 0 0 12px; color: var(--brand); }
 .narrow .btn.wide { margin-bottom: 10px; }
+.narrow h2 { margin: 14px 0 6px; font-size: 1.1rem; color: var(--brand); }
+.narrow .hint { margin-bottom: 10px; }
 .btn.danger { color: #b3261e; border-color: #f0c4c0; }
 .btn:disabled { opacity: .6; cursor: wait; }
 input[type="checkbox"] { width: 18px !important; height: 18px; padding: 0 !important; accent-color: var(--brand); }
@@ -205,6 +207,7 @@ li > ul.col > li:last-child::before { bottom: auto; height: 25px; }
 .box { min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .box label { display: block; margin-bottom: 12px; font-weight: 600; }
 .box label input, .box textarea { font-weight: 400; }
+.box label.btn { display: flex; }
 .preview h4 { margin: 0 0 8px; color: var(--muted); }
 .preview #canvas { overflow: auto; max-height: 600px; }
 .preview #stage { margin: 0; }

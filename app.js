@@ -733,6 +733,91 @@ function addPage() {
   preview();
 }
 
+/* ---------- ব্যাকআপ ---------- */
+
+// ব্যাকআপ ফাইল পড়ে যাচাই করে; গোলমাল থাকলে কিছু লেখার আগেই থামে
+function readBackup(text) {
+  const file = JSON.parse(text);
+  const isObject = x => !!x && typeof x === "object" && !Array.isArray(x);
+  const isId = x => typeof x === "string" && x !== "" && !x.includes("/");
+  const extras = (x, ok) => isObject(x) && Object.entries(x).every(([id, v]) => isId(id) && typeof v === "string" && ok(v));
+  const good = file?.app === "rowhadaha" && file.version === 1 && Array.isArray(file.trees) && file.trees.length > 0
+    && file.trees.every(t => isId(t?.id) && typeof t.data?.title === "string" && Array.isArray(t.data.people)
+      && t.data.people.every(r => isId(r?.id) && typeof r.n === "string")
+      && extras(t.photos, v => v.startsWith("data:image/")) && extras(t.phones, () => true));
+  if (!good) throw new Error("bad-backup");
+  return file;
+}
+
+async function downloadBackup() {
+  const trees = await store.backup();
+  if (!trees.length) throw new Error("empty");
+  const json = JSON.stringify({ app: "rowhadaha", version: 1, saved: new Date().toISOString(), trees });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  a.download = `rowhadaha-backup-${new Date().toLocaleDateString("en-CA")}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return trees;
+}
+
+function wireBackup() {
+  const $ = id => document.getElementById(id);
+  const download = $("backup"), input = $("restore"), note = $("backup-note"), error = $("backup-error");
+  const busy = on => { download.disabled = input.disabled = on; };
+  const count = list => list.reduce((n, t) => n + t.data.people.length, 0);
+
+  download.onclick = async () => {
+    busy(true);
+    error.textContent = "";
+    note.textContent = tr("ব্যাকআপ তৈরি হচ্ছে…", "Preparing the backup…");
+    try {
+      const saved = await downloadBackup();
+      note.textContent = tr(`${bn(saved.length)}টি বংশের ${bn(count(saved))} জনের ব্যাকআপ ডাউনলোড হলো।`,
+        `Downloaded ${saved.length} family tree(s), ${count(saved)} people.`);
+    } catch (err) {
+      console.error(err);
+      note.textContent = "";
+      error.textContent = err.message === "empty"
+        ? tr("ডাটাবেসে এখনও কোনো বংশ নেই।", "There are no family trees in the database yet.")
+        : tr("ব্যাকআপ হয়নি। ইন্টারনেট ও অ্যাডমিন লগইন দেখে আবার চেষ্টা করুন।", "Backup failed. Check your internet and admin login, then try again.");
+    }
+    busy(false);
+  };
+
+  input.onchange = async () => {
+    const chosen = input.files[0];
+    input.value = "";
+    if (!chosen) return;
+    note.textContent = error.textContent = "";
+    let file;
+    try { file = readBackup(await chosen.text()); }
+    catch (err) {
+      console.error(err);
+      error.textContent = tr("এটি সঠিক ব্যাকআপ ফাইল নয়।", "This is not a valid backup file.");
+      return;
+    }
+    const date = new Date(file.saved).toLocaleString(tr("bn-BD", "en-GB"), { dateStyle: "medium", timeStyle: "short" });
+    const list = file.trees.map(t => `• ${t.data.title} (${bn(t.data.people.length)})`).join("\n");
+    if (!confirm(tr(
+      `${date} এর ব্যাকআপ:\n${list}\n\nএই বংশগুলো ব্যাকআপের অবস্থায় ফিরে যাবে। এরপরে করা পরিবর্তন মুছে যাবে। ফেরাবেন?`,
+      `Backup from ${date}:\n${list}\n\nThese family trees will go back to how they were then. Later changes to them will be lost. Restore?`))) return;
+    busy(true);
+    note.textContent = tr("ফেরানো হচ্ছে… পাতাটি বন্ধ করবেন না।", "Restoring… keep this page open.");
+    try {
+      await store.restore(file.trees);
+      await loadTrees();
+      busy(false);
+      note.textContent = tr("ব্যাকআপ থেকে ফেরানো হয়েছে।", "Restored from the backup.");
+    } catch (err) {
+      console.error(err);
+      note.textContent = "";
+      error.textContent = tr("পুরোটা ফেরানো যায়নি। ইন্টারনেট ও লগইন দেখে একই ফাইল দিয়ে আবার চেষ্টা করুন।", "Restore did not finish. Check your internet and login, then try again with the same file.");
+      busy(false);
+    }
+  };
+}
+
 function adminPage() {
   const waiting = seeds.filter(x => !trees.some(t => t.id === x.id && !t.seed));
   app.innerHTML = `
@@ -745,6 +830,13 @@ function adminPage() {
           ${offline ? `<p class="error">${tr("ডাটাবেস পড়া যাচ্ছে না। Firestore এর নিয়ম (rules) প্রকাশ করা হয়েছে কিনা দেখুন।", "Cannot read the database. Check that the Firestore rules are published.")}</p>` : ""}
           <p class="error" id="error" role="alert"></p>
           <a class="btn wide" href="#/add">${tr("নতুন বংশ যোগ করুন", "Add a new family")}</a>
+          ${offline ? "" : `
+          <h2>${tr("ব্যাকআপ", "Backup")}</h2>
+          <p class="hint">${tr("ফাইলে ফোন নম্বরও থাকে। নিজের কাছে নিরাপদে রাখুন, কাউকে পাঠাবেন না।", "The file includes phone numbers. Keep it somewhere safe and do not share it.")}</p>
+          <button class="btn wide" id="backup">${tr("ব্যাকআপ ডাউনলোড", "Download backup")}</button>
+          <label class="btn wide">${tr("ব্যাকআপ থেকে ফেরান", "Restore from backup")}<input id="restore" type="file" accept=".json,application/json" hidden></label>
+          <p class="hint" id="backup-note" role="status"></p>
+          <p class="error" id="backup-error" role="alert"></p>`}
           <button class="btn wide" id="logout">${tr("লগআউট", "Log out")}</button>` : `
           <form>
             <label>${tr("ইমেইল", "Email")}<input id="email" type="email" autocomplete="username" required></label>
@@ -773,6 +865,7 @@ function adminPage() {
     return;
   }
   $("logout").onclick = async () => { await store.logout(); await loadTrees(); route(); };
+  if (!offline) wireBackup();
   app.querySelectorAll("[data-seed]").forEach(button => {
     button.onclick = async () => {
       const x = seeds.find(y => y.id === button.dataset.seed);

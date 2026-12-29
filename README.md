@@ -25,7 +25,16 @@ Live site: https://tahsanurriyad.github.io/rowhadaha/
 - The pencil button above a tree renames or deletes the whole tree.
 - **নতুন বংশ** adds a family from a typed list.
 
-Deleting cannot be undone, and the free plan has no automatic backups.
+Deleting cannot be undone, and the free plan has no automatic backups, so download a backup after making changes.
+
+## Backup and restore
+
+On the **অ্যাডমিন** page:
+
+- **ব্যাকআপ ডাউনলোড** saves every tree, photo and phone number to one file.
+- **ব্যাকআপ থেকে ফেরান** puts the trees in that file back as they were. Trees that are not in the file are left alone.
+
+The file contains phone numbers. Keep it private and never add it to this repository.
 
 ## Who sees what
 
