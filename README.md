@@ -10,6 +10,7 @@ Live site: https://tahsanurriyad.github.io/rowhadaha/
 | `app.js` | Trees, search and admin editing |
 | `relation.js` | Works out how two people in a tree are related |
 | `village.js` | Village page: history, notable people and photo gallery |
+| `blood.js` | Blood donor list and sign-up |
 | `db.js` | Firebase connection and admin user ID |
 | `firestore.rules` | Who may read and write (paste into Firebase) |
 | `data/mohammad-kha.js` | First tree; shown only if the database is empty or unreachable |
@@ -42,6 +43,10 @@ The file contains phone numbers. Keep it private and never add it to this reposi
 ## Village page
 
 Log in, open **গ্রাম**, and use the buttons to write the history, add notable people and upload photos. Publish the current `firestore.rules` first. Photos are stored in Firestore, so the free plan's 1 GB limit applies. Restoring a backup brings village items back but does not remove ones added later.
+
+## Blood donors
+
+On the **রক্ত** page anyone can sign up; the name appears only after the admin approves it. Names, blood groups, area and last donation date are public. Phone numbers are admin only, so set a public **যোগাযোগ নম্বর** for people to call. Publish the current `firestore.rules` first. Restoring a backup also brings back donors removed since.
 
 ## Corrections from relatives
 

@@ -17,6 +17,22 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // রক্তদাতার তালিকা: নাম ও গ্রুপ সবাই দেখে, ফোন শুধু অ্যাডমিন
+    match /donors/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /donorPhones/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /donorRequests/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['name', 'group', 'area', 'last', 'phone', 'at'])
+        && text('name', 1, 60) && text('area', 0, 100) && text('last', 0, 10) && text('phone', 6, 20)
+        && request.resource.data.group in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+        && request.resource.data.at == request.time;
+    }
+
     // সংশোধনের অনুরোধ: যে কেউ পাঠাতে পারে, দেখতে ও মুছতে পারে শুধু অ্যাডমিন
     match /corrections/{id} {
       allow read, delete: if isAdmin();

@@ -21,6 +21,7 @@ const ICON = {
   upload: svg('<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>'),
   up: svg('<path d="m6 14 6-6 6 6"/>'),
   down: svg('<path d="m6 10 6 6 6-6"/>'),
+  drop: svg('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'),
   trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   link: svg('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'),
   logout: svg('<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>'),
@@ -1035,7 +1036,9 @@ function readBackup(text) {
       && (t.addresses === undefined || extras(t.addresses, () => true)))
     && (file.village === undefined || (Array.isArray(file.village) && file.village.every(x => isId(x?.id)
       && isObject(x.data) && ["history", "person", "photo"].includes(x.data.type)
-      && [x.full, x.data.thumb, x.data.photo].every(s => !s || (typeof s === "string" && s.startsWith("data:image/"))))));
+      && [x.full, x.data.thumb, x.data.photo].every(s => !s || (typeof s === "string" && s.startsWith("data:image/"))))))
+    && (file.donors === undefined || (Array.isArray(file.donors) && file.donors.every(x => isId(x?.id) && isObject(x.data)
+      && typeof x.phone === "string" && (x.id === "contact" || (typeof x.data.name === "string" && typeof x.data.group === "string")))));
   if (!good) throw new Error("bad-backup");
   return file;
 }
@@ -1044,7 +1047,8 @@ async function downloadBackup() {
   const trees = await store.backup();
   if (!trees.length) throw new Error("empty");
   const village = await store.backupVillage();
-  const json = JSON.stringify({ app: "rowhadaha", version: 1, saved: new Date().toISOString(), trees, village });
+  const donors = await store.backupDonors();
+  const json = JSON.stringify({ app: "rowhadaha", version: 1, saved: new Date().toISOString(), trees, village, donors });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
   a.download = `rowhadaha-backup-${new Date().toLocaleDateString("en-CA")}.json`;
@@ -1093,7 +1097,8 @@ function wireBackup() {
     }
     const date = new Date(file.saved).toLocaleString(tr("bn-BD", "en-GB"), { dateStyle: "medium", timeStyle: "short" });
     const list = file.trees.map(t => `• ${t.data.title} (${bn(t.data.people.length)})`)
-      .concat(file.village?.length ? [tr(`• গ্রামের পাতা (${bn(file.village.length)})`, `• Village page (${file.village.length} items)`)] : []).join("\n");
+      .concat(file.village?.length ? [tr(`• গ্রামের পাতা (${bn(file.village.length)})`, `• Village page (${file.village.length} items)`)] : [])
+      .concat(file.donors?.length ? [tr("• রক্তদাতার তালিকা (সরানো দাতাও ফিরে আসবেন)", "• Blood donor list (removed donors will return too)")] : []).join("\n");
     if (!await ask({
       title: tr("ব্যাকআপ থেকে ফেরাবেন?", "Restore this backup?"), ok: tr("ফেরান", "Restore"), icon: ICON.upload, danger: true,
       text: tr(
@@ -1105,6 +1110,7 @@ function wireBackup() {
     try {
       await store.restore(file.trees);
       if (file.village) await store.restoreVillage(file.village);
+      if (file.donors) await store.restoreDonors(file.donors);
       await loadTrees();
       busy(false);
       note.textContent = tr("ব্যাকআপ থেকে ফেরানো হয়েছে।", "Restored from the backup.");
@@ -1164,6 +1170,7 @@ function adminPage() {
       <h2>${tr("বংশতালিকা", "Family trees")}</h2>
       <div class="tiles">
         <a class="glass tile" href="#/add">${tile(ICON.plus, tr("নতুন বংশ যোগ করুন", "Add a new family"), tr("তালিকা লিখে নতুন গাছ বানান", "Type a list to make a new tree"))}</a>
+        <a class="glass tile" href="#/blood">${tile(ICON.drop, tr("রক্তদাতা", "Blood donors"), `<span id="waiting">${tr("তালিকা ও অনুরোধ", "List and sign-ups")}</span>`)}</a>
         ${trees.map(t => `<a class="glass tile" href="${url(t)}">${tile(ICON.edit, esc(titleOf(t)), `${bn(named(t))} ${tr("জন", "people")}, ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}`)}</a>`).join("")}
         ${waiting.length && !offline ? waiting.map(x => `<button class="glass tile" data-seed="${esc(x.id)}">${tile(ICON.upload, tr("ডাটাবেসে তুলুন", "Copy to the database"), esc(titleOf(x)))}</button>`).join("") : ""}
       </div>
@@ -1206,7 +1213,14 @@ function adminPage() {
     return;
   }
   $("logout").onclick = async () => { await store.logout(); await loadTrees(); route(); };
-  if (!offline) { wireBackup(); loadInbox(); }
+  if (!offline) {
+    wireBackup();
+    loadInbox();
+    store.donorRequests().then(list => {
+      const note = $("waiting");
+      if (note && list.length) note.textContent = tr(`${bn(list.length)}টি অনুরোধ অপেক্ষায়`, `${list.length} waiting for approval`);
+    }).catch(err => console.error(err));
+  }
   app.querySelectorAll("[data-seed]").forEach(button => {
     button.onclick = async () => {
       const x = seeds.find(y => y.id === button.dataset.seed);
@@ -1241,7 +1255,7 @@ async function route() {
   onbeforeprint = onafterprint = onkeydown = null;
   document.querySelectorAll("nav a").forEach(a => {
     if (a.hash === "#/add") a.hidden = !store.isAdmin;
-    a.toggleAttribute("aria-current", a.hash === (["add", "admin", "village"].includes(page) ? `#/${page}` : "#/"));
+    a.toggleAttribute("aria-current", a.hash === (["add", "admin", "village", "blood"].includes(page) ? `#/${page}` : "#/"));
   });
   if (page === "tree" && tree) {
     try { await loadExtras(tree); } catch (err) { console.error(err); }
@@ -1249,6 +1263,7 @@ async function route() {
     if (location.hash.split("/")[2] === id) treePage(tree, person);
   }
   else if (page === "village") villagePage();
+  else if (page === "blood") bloodPage();
   else if (page === "add" && store.isAdmin) addPage();
   else if (page === "admin" || page === "add") adminPage();
   else home();

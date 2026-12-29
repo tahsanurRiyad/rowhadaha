@@ -22,7 +22,7 @@ async function resizePhoto(file, side, quality, max = Infinity) {
 }
 
 // ফর্মসহ জানালা। save ব্যর্থ হলে জানালা খোলা থাকে, লেখা হারায় না।
-function editDialog(title, fields, save) {
+function editDialog(title, fields, save, label) {
   const box = document.createElement("dialog");
   box.className = "ask edit";
   box.setAttribute("aria-label", title);
@@ -33,7 +33,7 @@ function editDialog(title, fields, save) {
       <p class="error" role="alert"></p>
       <div class="pair">
         <button type="button" class="btn" data-cancel>${tr("বাতিল", "Cancel")}</button>
-        <button class="btn primary">${tr("সংরক্ষণ", "Save")}</button>
+        <button class="btn primary">${esc(label || tr("সংরক্ষণ", "Save"))}</button>
       </div>
     </form>`;
   document.body.append(box);
@@ -51,7 +51,7 @@ function editDialog(title, fields, save) {
       box.close();
     } catch (err) {
       console.error(err);
-      error.textContent = err.code === "permission-denied"
+      error.textContent = err.ui ? err.ui : err.code === "permission-denied"
         ? tr("সংরক্ষণ হয়নি। Firebase এ নতুন নিয়ম (rules) প্রকাশ করুন।", "Not saved. Publish the new rules in Firebase.")
         : err.message === "bad-photo" ? tr("ছবিটি খোলা যায়নি। JPG বা PNG ছবি দিন।", "Could not open the photo. Use a JPG or PNG.")
         : tr("সংরক্ষণ হয়নি। ইন্টারনেট ও অ্যাডমিন লগইন দেখে আবার চেষ্টা করুন।", "Not saved. Check your internet and admin login, then try again.");

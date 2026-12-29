@@ -8,6 +8,9 @@
     trees/{বংশ}/addresses/{ব্যক্তি} { address } শুধু অ্যাডমিন
     village/{id}              { type: history|person|photo, ... }   সবাই দেখে
     village/{id}/full/image   { src }   ছবিঘরের বড় ছবি, চাপ দিলে আনা হয়
+    donors/{id}               { name, group, area, last }  সবাই দেখে (donors/contact = যোগাযোগ নম্বর)
+    donorPhones/{id}          { phone }                    শুধু অ্যাডমিন
+    donorRequests/{id}        যে কেউ পাঠায়, শুধু অ্যাডমিন দেখে
     corrections/{id}  { tree, person, personName, message, name, phone, at }   যে কেউ পাঠায়, শুধু অ্যাডমিন দেখে
 */
 const store = (() => {
@@ -182,6 +185,50 @@ const store = (() => {
     // ফাইলের জিনিসগুলো ফিরিয়ে আনে; পরে যোগ করা কিছু মোছে না
     async restoreVillage(items) {
       for (const x of items) await this.saveVillage(x.id, x.data, x.full);
+    },
+
+    // রক্তদাতা
+    async donors() {
+      const snap = await limit(fs.getDocsFromServer(fs.collection(db, "donors")));
+      return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    },
+    async donorPhones() {
+      const snap = await limit(fs.getDocsFromServer(fs.collection(db, "donorPhones")));
+      return Object.fromEntries(snap.docs.map(d => [d.id, d.data().phone]));
+    },
+    async donorRequests() {
+      const snap = await limit(fs.getDocsFromServer(
+        fs.query(fs.collection(db, "donorRequests"), fs.orderBy("at", "desc"), fs.limit(100))));
+      return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    },
+    sendDonor: data =>
+      limit(fs.addDoc(fs.collection(db, "donorRequests"), { ...data, at: fs.serverTimestamp() }), 15000),
+    newDonorId: () => fs.doc(fs.collection(db, "donors")).id,
+    // অনুমোদন হলে অনুরোধটি একই সাথে মুছে যায়
+    saveDonor(id, data, phone, approved) {
+      const batch = fs.writeBatch(db);
+      batch.set(fs.doc(db, "donors", id), data);
+      batch.set(fs.doc(db, "donorPhones", id), { phone });
+      if (approved) batch.delete(fs.doc(db, "donorRequests", id));
+      return limit(batch.commit());
+    },
+    removeDonor(id) {
+      const batch = fs.writeBatch(db);
+      batch.delete(fs.doc(db, "donors", id));
+      batch.delete(fs.doc(db, "donorPhones", id));
+      return limit(batch.commit());
+    },
+    rejectDonor: id => limit(fs.deleteDoc(fs.doc(db, "donorRequests", id))),
+    saveContact: contact => limit(fs.setDoc(fs.doc(db, "donors", "contact"), { contact })),
+    async backupDonors() {
+      const [all, phones] = await Promise.all([this.donors(), this.donorPhones()]);
+      return all.map(({ id, ...data }) => ({ id, data, phone: phones[id] || "" }));
+    },
+    async restoreDonors(items) {
+      for (const x of items) {
+        if (x.id === "contact") await this.saveContact(x.data.contact || "");
+        else await this.saveDonor(x.id, x.data, x.phone);
+      }
     },
 
     // আত্মীয়দের পাঠানো সংশোধন
