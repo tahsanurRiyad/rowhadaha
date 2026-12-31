@@ -108,6 +108,8 @@ function drawBlood(state, host = app) {
   const shown = donors.filter(d => !group || d.group === group)
     .sort((a, b) => gaveRecently(a.last) - gaveRecently(b.last) || a.name.localeCompare(b.name, "bn"));
   const count = g => donors.filter(d => d.group === g).length;
+  // যে গ্রুপে দাতা আছেন শুধু সেগুলোই বোতাম
+  const filled = GROUPS.filter(g => count(g) || g === group), missing = GROUPS.filter(g => !count(g));
   const chip = (value, text) => `<button class="btn" data-group="${value}" aria-pressed="${group === value}">${text}</button>`;
 
   host.innerHTML = `
@@ -127,9 +129,9 @@ function drawBlood(state, host = app) {
       ${admin && requests.length && !state.hideRequests ? `<h2>${tr("অনুমোদনের অপেক্ষায়", "Waiting for approval")} (${bn(requests.length)})</h2>
         ${requestCards(state)}` : ""}
 
-      <div class="groups" role="group" aria-label="${tr("রক্তের গ্রুপ", "Blood group")}">
-        ${chip("", `${tr("সব", "All")} (${bn(donors.length)})`)}${GROUPS.map(g => chip(g, `${g} (${bn(count(g))})`)).join("")}
-      </div>
+      ${donors.length ? `<div class="groups" role="group" aria-label="${tr("রক্তের গ্রুপ", "Blood group")}">
+        ${chip("", `${tr("সব", "All")} (${bn(donors.length)})`)}${filled.map(g => chip(g, `${g} (${bn(count(g))})`)).join("")}
+      </div>` : ""}
       ${shown.length ? `<div class="donors">${shown.map(d => `<article class="glass donor">
         <span class="group">${esc(d.group)}</span>
         <div><h3>${esc(d.name)}</h3>
@@ -143,6 +145,7 @@ function drawBlood(state, host = app) {
         </div>` : ""}
       </article>`).join("")}</div>`
       : `<p class="hint">${tr("এই তালিকায় এখনও কোনো দাতা নেই।", "No donors listed yet.")}</p>`}
+      ${donors.length && missing.length ? `<p class="hint">${tr("এখনও দাতা নেই", "No donors yet for")}: ${missing.join(", ")}</p>` : ""}
       <p class="hint">${tr("তালিকা থেকে নাম সরাতে অ্যাডমিনকে জানান।", "To remove your name, tell the admin.")}</p>
     </section>`;
 

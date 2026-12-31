@@ -216,7 +216,7 @@ async function shrinkPhoto(file) {
 function cardHtml(p) {
   const cls = `card g${Math.min(p.gen, 9)}${p.unknown ? " unknown" : ""}${p.photo ? " has-photo" : ""}`;
   return `<button class="${cls}" data-i="${p.i}">
-    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : ""}
+    ${p.photo ? `<img class="avatar" src="${esc(p.photo)}" alt="" loading="lazy">` : `<span class="avatar" aria-hidden="true">${esc(initial(p))}</span>`}
     <span>
       <b>${esc(label(p))}${p.female ? `<i>${tr("মেয়ে", "Daughter")}</i>` : ""}${p.late ? `<i class="late">${lateWord(p)}</i>` : ""}${p.phone ? `<em title="${tr("ফোন নম্বর আছে", "Has a phone number")}">${ICON.phone}</em>` : ""}</b>
       ${years(p) ? `<small>${years(p)}</small>` : ""}
@@ -252,7 +252,7 @@ function branchOf(t, person) {
 function legend(t) {
   const names = tr(["১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম+"], ["1", "2", "3", "4", "5", "6", "7", "8", "9+"]);
   return `<div class="legend"><span>${tr("প্রজন্ম", "Generation")}</span>${names.slice(0, generations(t))
-    .map((n, i) => `<span class="chip g${i + 1}">${n}</span>`).join("")}</div>`;
+    .map((n, i) => `<span class="gen g${i + 1}">${n}</span>`).join("")}</div>`;
 }
 
 function setOpen(li, open) {
@@ -312,7 +312,7 @@ function wireSearch(inTrees, pick) {
 // গ্রামের ছবি বদলাতে: ছবিটি এই ফোল্ডারে রেখে নিচের নামটি বদলান
 const VILLAGE_PHOTO = "village.svg";
 
-const aboutVillage = () => `
+const aboutVillage = more => `
   <section class="page about glass">
     <img src="${VILLAGE_PHOTO}" alt="${tr("রৌহাদহ গ্রাম", "Rowhadaha village")}">
     <div>
@@ -326,7 +326,7 @@ const aboutVillage = () => `
         <div><dt>${tr("উপজেলা", "Upazila")}</dt><dd>${tr("সারিয়াকান্দি", "Sariakandi")}</dd></div>
         <div><dt>${tr("জেলা", "District")}</dt><dd>${tr("বগুড়া", "Bogura")}</dd></div>
       </dl>
-      <a class="btn more" href="#/village">${tr("ইতিহাস, কৃতি মানুষ ও ছবি", "History, people and photos")}</a>
+      ${more ? `<a class="btn more" href="#/village">${tr("ইতিহাস, কৃতি মানুষ ও ছবি", "History, people and photos")}</a>` : ""}
     </div>
   </section>`;
 
@@ -346,7 +346,7 @@ function home() {
         <div><dt>${tr("প্রজন্ম", "Generations")}</dt><dd>${bn(most)}</dd></div>
       </dl>
     </section>
-    ${aboutVillage()}
+    ${aboutVillage(true)}
     <section class="page">
       <h2>${tr("সব বংশতালিকা", "All family trees")}</h2>
       <div class="cards">${trees.map(t => `
@@ -387,6 +387,7 @@ function treePage(t, focusId, keep) {
       <div class="view">
         <div id="canvas"><div id="stage"></div></div>
         <div id="branch" hidden><span></span><button class="btn">${tr("পুরো বংশ দেখুন", "Show whole family")}</button></div>
+        <div id="map" aria-hidden="true" hidden><canvas></canvas><i></i></div>
         <div class="zoom">
           <button id="in" aria-label="${tr("বড় করুন", "Zoom in")}">+</button>
           <button id="out" aria-label="${tr("ছোট করুন", "Zoom out")}">−</button>
@@ -394,19 +395,86 @@ function treePage(t, focusId, keep) {
         </div>
       </div>
     </div>
-    <aside id="info" hidden></aside>`;
+    <aside id="info" tabindex="-1" hidden></aside>`;
 
   const $ = id => document.getElementById(id);
-  const canvas = $("canvas"), stage = $("stage"), info = $("info");
+  const canvas = $("canvas"), stage = $("stage"), info = $("info"), map = $("map");
+  const cardOf = p => stage.querySelector(`.card[data-i="${p.i}"]`);
+  let chosen = null;
+
+  // বাছাই করা মানুষ থেকে প্রথম পুরুষ পর্যন্ত ধারাটি সোনালি রেখায়
+  const drawLine = () => {
+    $("lineage")?.remove();
+    stage.querySelectorAll(".line").forEach(e => e.classList.remove("line"));
+    if (!chosen) return;
+    const origin = stage.getBoundingClientRect();
+    const at = el => {
+      const r = el.getBoundingClientRect();
+      return { left: (r.left - origin.left) / zoom, top: (r.top - origin.top) / zoom, bottom: (r.bottom - origin.top) / zoom, mid: (r.left + r.width / 2 - origin.left) / zoom };
+    };
+    let d = "";
+    for (let p = chosen; p.parent; p = p.parent) {
+      const card = cardOf(p), up = cardOf(p.parent);
+      up.classList.add("line");
+      // গুটিয়ে রাখা শাখার ভেতরে রেখা নেই
+      if (!card.getClientRects().length) continue;
+      const li = card.closest("li"), ul = li.parentElement;
+      const from = at(up), to = at(card), item = at(li), group = at(ul);
+      if (ul.classList.contains("row")) d += `M${from.mid} ${from.bottom}V${item.top}H${to.mid}V${to.top}`;
+      else {
+        const inList = ul.parentElement.parentElement.classList.contains("col");
+        d += (inList ? `M${group.left} ${from.bottom}` : `M${from.mid} ${from.bottom}V${group.top}H${group.left}`)
+          + `V${item.top + 27}H${to.left}`;
+      }
+    }
+    if (d) stage.insertAdjacentHTML("beforeend", `<svg id="lineage" aria-hidden="true"><path d="${d}"/></svg>`);
+  };
+
+  // ছোট মানচিত্র: পুরো গাছ, আর এখন কোন অংশ দেখা যাচ্ছে
+  const moveMap = () => {
+    if (map.hidden) return;
+    const k = map.clientWidth / canvas.scrollWidth, s = map.querySelector("i").style;
+    s.left = `${canvas.scrollLeft * k}px`;
+    s.top = `${canvas.scrollTop * k}px`;
+    s.width = `${canvas.clientWidth * k}px`;
+    s.height = `${canvas.clientHeight * k}px`;
+  };
+  const drawMap = () => {
+    const w = canvas.scrollWidth, h = canvas.scrollHeight;
+    map.hidden = list || (w <= canvas.clientWidth + 1 && h <= canvas.clientHeight + 1);
+    if (map.hidden) return;
+    const k = Math.min((innerWidth < 700 ? 120 : 190) / w, 120 / h), sharp = devicePixelRatio || 1;
+    const paper = map.querySelector("canvas"), pen = paper.getContext("2d");
+    map.style.width = `${w * k}px`;
+    map.style.height = `${h * k}px`;
+    paper.width = w * k * sharp;
+    paper.height = h * k * sharp;
+    const box = canvas.getBoundingClientRect();
+    stage.querySelectorAll(".card").forEach(card => {
+      const r = card.getBoundingClientRect();
+      if (!r.width) return;
+      const strong = card.matches(".selected, .line");
+      pen.fillStyle = strong ? "#5c1621" : getComputedStyle(card).getPropertyValue("--c");
+      pen.fillRect((r.left - box.left + canvas.scrollLeft) * k * sharp, (r.top - box.top + canvas.scrollTop) * k * sharp,
+        Math.max(2, r.width * k) * sharp, Math.max(2, r.height * k) * sharp);
+    });
+    moveMap();
+  };
+  let waiting = 0;
+  const refresh = () => {
+    cancelAnimationFrame(waiting);
+    waiting = requestAnimationFrame(() => { drawLine(); drawMap(); });
+  };
 
   // মাঝখানের জায়গা ঠিক রেখে ছোট-বড় করা
   const setZoom = z => {
-    const next = Math.min(2, Math.max(0.25, z)), k = next / zoom;
+    const next = Math.min(2, Math.max(0.1, z)), k = next / zoom;
     const x = canvas.scrollLeft + canvas.clientWidth / 2, y = canvas.scrollTop + canvas.clientHeight / 2;
     zoom = next;
     stage.style.zoom = zoom;
     canvas.scrollLeft = x * k - canvas.clientWidth / 2;
     canvas.scrollTop = y * k - canvas.clientHeight / 2;
+    refresh();
   };
   const branches = () => [...stage.querySelectorAll("li")].filter(li => li.querySelector(":scope > ul"));
   const personOf = li => t.people[li.querySelector(":scope > .node > .card").dataset.i];
@@ -428,13 +496,25 @@ function treePage(t, focusId, keep) {
 
   const close = () => {
     info.hidden = true;
+    chosen = null;
+    refresh();
     stage.querySelectorAll(".selected").forEach(e => e.classList.remove("selected"));
+  };
+
+  // নিজে বন্ধ করলে ফোকাস মানুষটির কার্ডে ফেরে, আর বংশের রেখাটি দেখার জন্য থেকে যায়।
+  // আবার Esc বা ফাঁকা জায়গায় চাপলে রেখাও মুছে যায়
+  const dismiss = () => {
+    if (info.hidden) { close(); return; }
+    info.hidden = true;
+    if (chosen) cardOf(chosen)?.focus({ preventScroll: true });
   };
 
   const sheet = html => {
     info.hidden = false;
     info.innerHTML = `<button class="btn icon close" aria-label="${tr("বন্ধ", "Close")}">${ICON.close}</button>${html}`;
-    info.querySelector(".close").onclick = close;
+    info.querySelector(".close").onclick = dismiss;
+    info.scrollTop = 0;
+    info.focus({ preventScroll: true });
   };
   const act = name => info.querySelector(`[data-act="${name}"]`);
 
@@ -811,8 +891,9 @@ function treePage(t, focusId, keep) {
     branch = p;
     close();
     draw();
-    const card = stage.querySelector(`.card[data-i="${p.i}"]`);
+    const card = cardOf(p);
     card.classList.add("selected");
+    chosen = p;
     card.scrollIntoView({ block: "center", inline: "center" });
   }
   $("branch").querySelector("button").onclick = () => {
@@ -825,10 +906,12 @@ function treePage(t, focusId, keep) {
   function show(p) {
     close();
     // শাখার বাইরের কাউকে খুঁজলে পুরো বংশে ফিরে যায়
-    if (!stage.querySelector(`.card[data-i="${p.i}"]`)) { branch = null; draw(); }
-    const card = stage.querySelector(`.card[data-i="${p.i}"]`);
+    if (!cardOf(p)) { branch = null; draw(); }
+    const card = cardOf(p);
     for (let li = card.closest("li"); li; li = li.parentElement.closest("li")) setOpen(li, true);
     card.classList.add("selected");
+    chosen = p;
+    info.setAttribute("aria-label", label(p));
     panel(p);
     card.scrollIntoView({ block: "center", inline: "center" });
   }
@@ -845,28 +928,52 @@ function treePage(t, focusId, keep) {
       const after = toggle.getBoundingClientRect();
       canvas.scrollLeft += after.left - before.left;
       canvas.scrollTop += after.top - before.top;
+      refresh();
     } else if (card) show(t.people[card.dataset.i]);
   };
+  canvas.onclick = e => { if (info.hidden && !moved && !e.target.closest("button")) close(); };
   $("chart").onclick = () => { list = false; close(); draw(); };
   $("list").onclick = () => { list = true; close(); draw(); };
   $("in").onclick = () => setZoom(zoom * 1.2);
   $("out").onclick = () => setZoom(zoom / 1.2);
   $("fit").onclick = () => {
     setZoom(1);
-    setZoom(Math.min(1, canvas.clientWidth / canvas.scrollWidth));
+    const pad = getComputedStyle(canvas);
+    const w = canvas.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
+    const h = canvas.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+    // ছোট করলে লেখার মাপ হুবহু অনুপাতে কমে না, তাই কয়েকবার মিলিয়ে নেওয়া হয়
+    for (let i = 0; i < 3; i++) {
+      const r = stage.getBoundingClientRect();
+      // তালিকা অনেক লম্বা, তাই সেখানে শুধু চওড়ায় মেলানো হয়
+      const k = Math.min(w / r.width, list ? Infinity : h / r.height);
+      if (k < 1) setZoom(zoom * k * 0.995);
+    }
   };
+  canvas.onscroll = moveMap;
+  stage.addEventListener("animationend", refresh);
+  new ResizeObserver(refresh).observe(canvas);
+  // মানচিত্রে চাপ দিলে বা টানলে সেখানে যায়
+  const jump = e => {
+    const r = map.getBoundingClientRect();
+    canvas.scrollLeft = (e.clientX - r.left) / r.width * canvas.scrollWidth - canvas.clientWidth / 2;
+    canvas.scrollTop = (e.clientY - r.top) / r.height * canvas.scrollHeight - canvas.clientHeight / 2;
+  };
+  map.onpointerdown = e => { map.setPointerCapture(e.pointerId); jump(e); };
+  map.onpointermove = e => { if (map.hasPointerCapture(e.pointerId)) jump(e); };
   $("print").onclick = () => print();
   wireSearch([t], id => show(t.people.find(p => p.id === id)));
 
   // মাউস দিয়ে টেনে সরানো
-  let drag = null;
+  let drag = null, moved = false;
   canvas.onpointerdown = e => {
+    moved = false;
     if (e.pointerType !== "mouse" || e.button !== 0 || e.target.closest("button")) return;
     drag = { x: e.clientX + canvas.scrollLeft, y: e.clientY + canvas.scrollTop };
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = e => {
     if (!drag) return;
+    if (Math.abs(drag.x - e.clientX - canvas.scrollLeft) + Math.abs(drag.y - e.clientY - canvas.scrollTop) > 3) moved = true;
     canvas.scrollLeft = drag.x - e.clientX;
     canvas.scrollTop = drag.y - e.clientY;
   };
@@ -886,7 +993,7 @@ function treePage(t, focusId, keep) {
     e.preventDefault();
     setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
   }, { passive: false });
-  onkeydown = e => { if (e.key === "Escape") close(); };
+  onkeydown = e => { if (e.key === "Escape") dismiss(); };
 
   // প্রিন্টে পুরো চার্ট এক পাতায় (A4 আড়াআড়ি)
   onbeforeprint = () => {
@@ -894,7 +1001,7 @@ function treePage(t, focusId, keep) {
     const closed = branches().filter(li => li.classList.contains("closed"));
     closed.forEach(li => setOpen(li, true));
     stage.style.zoom = 1;
-    stage.style.zoom = Math.min(1, 1040 / stage.offsetWidth, 600 / stage.offsetHeight);
+    stage.style.zoom = Math.min(1, 1020 / stage.offsetWidth, 580 / stage.offsetHeight);
     onafterprint = () => { stage.style.zoom = before; closed.forEach(li => setOpen(li, false)); };
   };
 

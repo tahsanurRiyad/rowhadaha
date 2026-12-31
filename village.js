@@ -135,31 +135,36 @@ function drawVillage(items, failed, host = app) {
   const tools = (id, edit) => admin ? `<div class="pair">
     ${edit ? `<button class="btn" data-edit="${esc(id)}">${ICON.edit} ${tr("সম্পাদনা", "Edit")}</button>` : ""}
     <button class="btn danger" data-remove="${esc(id)}">${tr("মুছুন", "Remove")}</button></div>` : "";
-  const empty = `<p class="hint">${tr("শীঘ্রই আসছে।", "Coming soon.")}</p>`;
+  // খালি অংশ শুধু অ্যাডমিন দেখেন, যাতে তথ্য যোগ করতে পারেন
+  const empty = `<p class="hint">${tr("এখনও কিছু যোগ করা হয়নি।", "Nothing added yet.")}</p>`;
+  const part = (has, html) => has || admin ? html : "";
+  const nothing = !admin && !failed && !text && !people.length && !photos.length;
 
   host.innerHTML = `
     <section class="page village">
       <h1>${tr("আমাদের রৌহাদহ", "Our Rowhadaha")}</h1>
       ${failed ? `<p class="glass alert error">${tr("তথ্য আনা যায়নি। ইন্টারনেট দেখে পাতাটি আবার খুলুন।", "Could not load. Check your internet and reload.")}</p>` : ""}
 
-      ${head(tr("গ্রামের ইতিহাস", "Village history"), "edit-history", `${ICON.edit} ${tr("ইতিহাস লিখুন", "Write history")}`)}
-      ${text ? `<div class="glass history">${text.split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join("")}</div>` : empty}
+      ${nothing ? `${aboutVillage()}<p class="hint">${tr("গ্রামের ইতিহাস, কৃতি মানুষ ও ছবি সংগ্রহ করা হচ্ছে।", "We are collecting the village's history, notable people and photos.")}</p>` : ""}
 
-      ${head(tr("কৃতি মানুষ", "Notable people"), "add-person", `${ICON.plus} ${tr("মানুষ যোগ করুন", "Add person")}`)}
+      ${part(text, `${head(tr("গ্রামের ইতিহাস", "Village history"), "edit-history", `${ICON.edit} ${tr("ইতিহাস লিখুন", "Write history")}`)}
+      ${text ? `<div class="glass history">${text.split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join("")}</div>` : empty}`)}
+
+      ${part(people.length, `${head(tr("কৃতি মানুষ", "Notable people"), "add-person", `${ICON.plus} ${tr("মানুষ যোগ করুন", "Add person")}`)}
       ${people.length ? `<div class="notables">${people.map(p => `<article class="glass notable">
         ${isImage(p.photo) ? `<img class="avatar big" src="${esc(p.photo)}" alt="">` : `<span class="avatar big">${esc([...new Intl.Segmenter("bn").segment(either(p.name, p.nameEn))][0]?.segment || "")}</span>`}
         <h3>${esc(either(p.name, p.nameEn))}</h3>
         <p>${esc(either(p.about, p.aboutEn))}</p>
         ${tools(p.id, true)}
-      </article>`).join("")}</div>` : empty}
+      </article>`).join("")}</div>` : empty}`)}
 
-      ${head(tr("ছবিঘর", "Photo gallery"), "add-photo", `${ICON.upload} ${tr("ছবি যোগ করুন", "Add photos")}`)}
+      ${part(photos.length, `${head(tr("ছবিঘর", "Photo gallery"), "add-photo", `${ICON.upload} ${tr("ছবি যোগ করুন", "Add photos")}`)}
       ${photos.length ? `<div class="gallery">${photos.map((p, i) => `<figure class="glass">
         <button class="shot" data-view="${i}" aria-label="${esc(either(p.caption, p.captionEn) || tr("ছবি বড় করে দেখুন", "View photo"))}">
           ${isImage(p.thumb) ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ""}</button>
         ${either(p.caption, p.captionEn) ? `<figcaption>${esc(either(p.caption, p.captionEn))}</figcaption>` : ""}
         ${tools(p.id, false)}
-      </figure>`).join("")}</div>` : empty}
+      </figure>`).join("")}</div>` : empty}`)}
     </section>`;
 
   const redraw = () => drawVillage(items, failed, host);

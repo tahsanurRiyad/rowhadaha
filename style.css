@@ -76,7 +76,7 @@ nav { margin-left: auto; }
 
 /* খোঁজা */
 .find { position: relative; text-align: left; }
-.find > svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.find > svg { position: absolute; z-index: 1; left: 15px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .find input:not([type="file"]) { padding-left: 44px; }
 #results { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: min(50vh, 380px); overflow: auto; margin: 0; padding: 0; list-style: none; background: var(--surface); border-radius: var(--radius); box-shadow: 0 16px 40px #2b1a0f2e; }
 #results a, #results .none { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
@@ -100,6 +100,8 @@ body:has(.tree-page) > main { flex: 1; min-height: 0; }
 .seg button { min-height: 36px; padding: 2px 18px; border: 0; border-radius: 8px; background: none; font-weight: 600; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--brand); box-shadow: 0 1px 4px #0002; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; padding: 2px clamp(12px, 3vw, 28px) 10px; font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.gen { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; }
+.gen::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
 .chip { display: inline-block; padding: 1px 10px; border: 1px solid var(--c); border-radius: 999px; background: var(--bg); color: var(--ink); }
 
 .view { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--border); }
@@ -111,21 +113,29 @@ body:has(.tree-page) > main { flex: 1; min-height: 0; }
 .zoom button:hover { background: #faf3e4; }
 .zoom svg { width: 20px; height: 20px; }
 
+/* ছোট মানচিত্র */
+#map { position: absolute; left: 14px; bottom: 22px; z-index: 2; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fffffff2; box-shadow: var(--shadow); cursor: pointer; touch-action: none; }
+#map canvas { display: block; width: 100%; height: 100%; }
+#map i { position: absolute; border: 2px solid var(--brand); border-radius: 3px; background: #5c162114; pointer-events: none; }
+
 /* গাছ */
-#stage { width: max-content; margin: 0 auto; user-select: none; }
+#stage { position: relative; width: max-content; margin: 0 auto; user-select: none; }
 ul.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree li { position: relative; }
 .node { display: flex; flex-direction: column; align-items: center; }
-.card { display: flex; flex-direction: column; align-items: center; min-width: 84px; max-width: 164px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--c) 55%, #fff); border-top: 4px solid var(--c); border-radius: 10px; background: linear-gradient(var(--bg), #fff); box-shadow: 0 2px 6px #2b1a0f14; line-height: 1.35; transition: box-shadow .15s; }
+.card { display: flex; flex-direction: column; align-items: center; min-width: 84px; max-width: 164px; padding: 6px 12px; border: 1px solid #ddd3c6; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px #2b1a0f14; line-height: 1.35; transition: box-shadow .15s; }
 .card:hover { box-shadow: 0 6px 16px #2b1a0f2b; }
-.card img { width: 48px; height: 48px; margin: 2px 0 4px; border-radius: 50%; object-fit: cover; border: 2px solid var(--c); pointer-events: none; }
+.card .avatar { width: 34px; height: 34px; margin: 2px 0 4px; border-width: 1.5px; font-size: .95rem; line-height: 1; pointer-events: none; }
+.card img.avatar { width: 48px; height: 48px; }
 .card b { display: block; font-weight: 600; }
 .card small { display: block; font-size: .74rem; color: #55483f; }
-.card i { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 999px; background: #fce1ec; color: #a3184f; font-size: .66rem; font-style: normal; font-weight: 600; vertical-align: middle; }
+.card i { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 999px; background: #f4e8ec; color: #8a3a58; font-size: .66rem; font-style: normal; font-weight: 600; vertical-align: middle; }
 .card em svg { width: 11px; height: 11px; margin-left: 5px; color: #1c7a4a; stroke-width: 2.4; }
 .card i.late { background: #e8e4df; color: #554b44; }
 .card.unknown { border-style: dashed; opacity: .65; }
 .card.selected { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--gold); }
+.card.line { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+#lineage { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: var(--gold); stroke-width: 3; pointer-events: none; }
 .toggle { position: relative; z-index: 1; width: 22px; height: 22px; margin-top: 3px; padding: 0; line-height: 1; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); flex: none; }
 .toggle::after { content: ""; position: absolute; inset: -7px; }
 .closed > ul { display: none !important; }
@@ -159,21 +169,22 @@ li > ul.col { align-self: flex-start; margin: 2px 0 0 10px; }
 .col > li { padding: 7px 0 0 18px; }
 .tree.col > li { padding-left: 0; }
 .col .node { flex-direction: row; gap: 5px; }
-.col .card { flex-direction: row; gap: 8px; text-align: left; max-width: 220px; border-width: 1px 1px 1px 4px; border-left-color: var(--c); }
-.col .card img { width: 36px; height: 36px; margin: 0; }
+.col .card { flex-direction: row; gap: 8px; text-align: left; max-width: 240px; padding: 5px 12px 5px 6px; }
+.col .card .avatar { width: 28px; height: 28px; margin: 0; font-size: .85rem; }
+.col .card img.avatar { width: 36px; height: 36px; }
 li > ul.col > li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1.5px solid var(--line); }
-li > ul.col > li::after { content: ""; position: absolute; left: 0; top: 25px; width: 18px; border-top: 1.5px solid var(--line); }
-li > ul.col > li:last-child::before { bottom: auto; height: 25px; }
+li > ul.col > li::after { content: ""; position: absolute; left: 0; top: 27px; width: 18px; border-top: 1.5px solid var(--line); }
+li > ul.col > li:last-child::before { bottom: auto; height: 27px; }
 
-.g1 { --c: #b03a48; --bg: #fce4e8; }
-.g2 { --c: #d18a22; --bg: #ffeccc; }
-.g3 { --c: #35895a; --bg: #ddf3e6; }
-.g4 { --c: #3d78b8; --bg: #e0eefb; }
-.g5 { --c: #7d5fbd; --bg: #ece4f9; }
-.g6 { --c: #c95530; --bg: #fde4da; }
-.g7 { --c: #24898b; --bg: #d9f1f1; }
-.g8 { --c: #957020; --bg: #f8ecc8; }
-.g9 { --c: #b3356f; --bg: #fbdfec; }
+.g1 { --c: #8a2434; --bg: #f6e6e7; }
+.g2 { --c: #a87632; --bg: #f6ecdb; }
+.g3 { --c: #4f7d62; --bg: #e6efe8; }
+.g4 { --c: #4f7396; --bg: #e5ecf3; }
+.g5 { --c: #75669c; --bg: #ece9f3; }
+.g6 { --c: #a8613f; --bg: #f5e7df; }
+.g7 { --c: #3f7a7c; --bg: #e2eeee; }
+.g8 { --c: #857340; --bg: #f0ebda; }
+.g9 { --c: #965473; --bg: #f4e6ec; }
 
 /* একজনের বিস্তারিত: বড় পর্দায় ডানে, মোবাইলে নিচে */
 #info { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: 360px; overflow: auto; padding: 24px 22px calc(24px + env(safe-area-inset-bottom)); background: var(--surface); box-shadow: -12px 0 40px #2b1a0f2b; animation: in-right .2s ease-out; }
@@ -237,6 +248,21 @@ li > ul.col > li:last-child::before { bottom: auto; height: 25px; }
 @media (max-width: 440px) {
   .brand-text { display: none; }
 }
+/* মোবাইলে বোতামগুলো গাছের নিচে আলাদা সারিতে, কার্ড ঢাকে না */
+@media (max-width: 700px) {
+  .legend { gap: 4px; }
+  .gen { gap: 3px; margin-left: 2px; }
+  .gen::before { width: 7px; height: 7px; }
+  .view #canvas { bottom: 45px; padding-bottom: 24px; }
+  .view .zoom { left: 0; right: 0; bottom: 0; flex-direction: row; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .zoom button { flex: 1; }
+  .zoom button + button { border-top: 0; border-left: 1px solid var(--border); }
+  #map { left: 10px; bottom: 55px; }
+}
+/* বড় পর্দায় প্যানেল মেনুর নিচে থাকে, গাছ পাশে সরে জায়গা দেয় */
+@media (min-width: 701px) { #info { top: 64px; } }
+@media (min-width: 1000px) { body:has(#info:not([hidden])) .tree-page { margin-right: 360px; } }
+#info:focus { outline: none; }
 /* ছোট আড়াআড়ি পর্দা */
 @media (max-height: 500px) {
   body:has(.tree-page) { display: block; height: auto; }
@@ -249,11 +275,12 @@ li > ul.col > li:last-child::before { bottom: auto; height: 25px; }
   @page { size: A4 landscape; margin: 8mm; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body, body:has(.tree-page) { display: block; height: auto; min-height: 0; background: #fff; }
-  .top, .notice, #branch, .seg, .find, .btn, .zoom, .toggle, #info { display: none !important; }
+  .top, .notice, #branch, .seg, .find, .btn, .zoom, .toggle, #info, #map, #lineage { display: none !important; }
   .tree-page { display: block; height: auto; }
   .view { border: 0; }
   .view #canvas { position: static; overflow: visible; padding: 0; background: none; }
-  .card { box-shadow: none; }
+  body:has(#info:not([hidden])) .tree-page { margin-right: 0; }
+  .card, .card.selected, .card.line { box-shadow: none; }
 }
 
 /* গ্রাম পরিচিতি */
@@ -276,9 +303,9 @@ li > ul.col > li:last-child::before { bottom: auto; height: 25px; }
 }
 /* পেছনের রঙ, যার উপর কাচের মতো প্যানেলগুলো ভাসে */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background:
-  radial-gradient(60vmax 50vmax at 0% 8%, #8a243438, transparent 65%),
-  radial-gradient(55vmax 45vmax at 100% 25%, #e6c27a66, transparent 65%),
-  radial-gradient(70vmax 55vmax at 55% 110%, #2f6f7340, transparent 65%); }
+  radial-gradient(60vmax 50vmax at 0% 8%, #8a24341a, transparent 65%),
+  radial-gradient(55vmax 45vmax at 100% 25%, #e6c27a33, transparent 65%),
+  radial-gradient(70vmax 55vmax at 55% 110%, #2f6f731f, transparent 65%); }
 
 .glass, .tree-card, .box, .stats div, .about dl div, .rules span, #results, #info, #branch, .zoom, .seg, .find input:not([type="file"]) {
   background: var(--glass); border: 1px solid var(--edge); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
@@ -393,6 +420,7 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 
 /* গ্রামের পাতা */
 .about .more { margin-top: 16px; }
+.village .about { width: 100%; }
 .village h1 { margin: 16px 0 0; color: var(--brand); font-size: clamp(1.6rem, 4vw, 2.2rem); }
 .section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 32px 0 12px; }
 .section-head h2 { margin: 0; color: var(--brand); font-size: 1.35rem; }
