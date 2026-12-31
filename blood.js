@@ -54,6 +54,15 @@ function joinDonors() {
     }, tr("পাঠান", "Send"));
 }
 
+// যাঁরা এখন রক্ত দিতে পারবেন তাঁরা আগে
+const sortDonors = donors => [...donors].sort((a, b) => gaveRecently(a.last) - gaveRecently(b.last) || a.name.localeCompare(b.name, "bn"));
+const donorInfo = (d, extra = "") => `<span class="group">${esc(d.group)}</span>
+  <div><h3>${esc(d.name)}</h3>
+    ${d.area ? `<small>${esc(d.area)}</small>` : ""}
+    ${d.last ? `<small>${esc(lastText(d.last))}</small>` : ""}
+    ${gaveRecently(d.last) ? `<small class="recent">${tr("সম্প্রতি দিয়েছেন", "Donated recently")}</small>` : ""}
+    ${extra}</div>`;
+
 const loadingHtml = () => `<div class="loading" role="status" aria-label="${tr("লোড হচ্ছে…", "Loading…")}"><i></i><i></i></div>`;
 
 async function loadBlood() {
@@ -67,9 +76,11 @@ async function loadBlood() {
   return state;
 }
 
-async function bloodPage() {
+// group থাকলে (#/blood/O%2B) সেই গ্রুপ বাছাই করা অবস্থায় খোলে
+async function bloodPage(group) {
   app.innerHTML = loadingHtml();
   const state = await loadBlood();
+  if (GROUPS.includes(group)) state.group = group;
   if (location.hash.split("/")[1] === "blood") drawBlood(state);
 }
 
@@ -105,8 +116,7 @@ const failed = err => {
 function drawBlood(state, host = app) {
   const admin = store.isAdmin && !state.failed;
   const { donors, contact, phones, requests, group } = state;
-  const shown = donors.filter(d => !group || d.group === group)
-    .sort((a, b) => gaveRecently(a.last) - gaveRecently(b.last) || a.name.localeCompare(b.name, "bn"));
+  const shown = sortDonors(donors.filter(d => !group || d.group === group));
   const count = g => donors.filter(d => d.group === g).length;
   // যে গ্রুপে দাতা আছেন শুধু সেগুলোই বোতাম
   const filled = GROUPS.filter(g => count(g) || g === group), missing = GROUPS.filter(g => !count(g));
@@ -133,12 +143,7 @@ function drawBlood(state, host = app) {
         ${chip("", `${tr("সব", "All")} (${bn(donors.length)})`)}${filled.map(g => chip(g, `${g} (${bn(count(g))})`)).join("")}
       </div>` : ""}
       ${shown.length ? `<div class="donors">${shown.map(d => `<article class="glass donor">
-        <span class="group">${esc(d.group)}</span>
-        <div><h3>${esc(d.name)}</h3>
-          ${d.area ? `<small>${esc(d.area)}</small>` : ""}
-          ${d.last ? `<small>${esc(lastText(d.last))}</small>` : ""}
-          ${gaveRecently(d.last) ? `<small class="recent">${tr("সম্প্রতি দিয়েছেন", "Donated recently")}</small>` : ""}
-          ${admin && phones[d.id] ? `<small>${callLink(phones[d.id])}</small>` : ""}</div>
+        ${donorInfo(d, admin && phones[d.id] ? `<small>${callLink(phones[d.id])}</small>` : "")}
         ${admin ? `<div class="pair">
           <button class="btn" data-edit="${esc(d.id)}">${ICON.edit} ${tr("সম্পাদনা", "Edit")}</button>
           <button class="btn danger" data-remove="${esc(d.id)}">${tr("সরান", "Remove")}</button>

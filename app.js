@@ -312,21 +312,21 @@ function wireSearch(inTrees, pick) {
 // গ্রামের ছবি বদলাতে: ছবিটি এই ফোল্ডারে রেখে নিচের নামটি বদলান
 const VILLAGE_PHOTO = "village.svg";
 
-const aboutVillage = more => `
-  <section class="page about glass">
+const aboutVillage = short => `
+  <section class="page about glass${short ? " short" : ""}">
     <img src="${VILLAGE_PHOTO}" alt="${tr("রৌহাদহ গ্রাম", "Rowhadaha village")}">
     <div>
       <h2>${tr("আমাদের গ্রাম", "Our village")}</h2>
       <p>${tr("রৌহাদহ বগুড়া জেলার সারিয়াকান্দি উপজেলার কামালপুর ইউনিয়নের একটি গ্রাম। যমুনা নদীর পাড়ের এই গ্রামে আছে নদীর ঘাট আর স্থানীয় বাজার।",
         "Rowhadaha is a village in Kamalpur Union, Sariakandi Upazila, Bogura District. It lies beside the Jamuna River, with a river ghat and a local bazaar.")}</p>
-      <p>${tr("কৃষি আর নদীর মাছ ধরা এখানকার মানুষের জীবিকার বড় অংশ। ধান, পাট, গম, সরিষা ও শাকসবজি চাষ হয়। বর্ষায় বন্যা ও নদীভাঙনের সাথে লড়াই করেই গ্রামের মানুষ টিকে আছেন।",
+      ${short ? "" : `<p>${tr("কৃষি আর নদীর মাছ ধরা এখানকার মানুষের জীবিকার বড় অংশ। ধান, পাট, গম, সরিষা ও শাকসবজি চাষ হয়। বর্ষায় বন্যা ও নদীভাঙনের সাথে লড়াই করেই গ্রামের মানুষ টিকে আছেন।",
         "Farming and river fishing are a large part of village life, with paddy, jute, wheat, mustard and vegetables grown here. In the monsoon, people live with floods and riverbank erosion.")}</p>
       <dl>
         <div><dt>${tr("ইউনিয়ন", "Union")}</dt><dd>${tr("কামালপুর", "Kamalpur")}</dd></div>
         <div><dt>${tr("উপজেলা", "Upazila")}</dt><dd>${tr("সারিয়াকান্দি", "Sariakandi")}</dd></div>
         <div><dt>${tr("জেলা", "District")}</dt><dd>${tr("বগুড়া", "Bogura")}</dd></div>
-      </dl>
-      ${more ? `<a class="btn more" href="#/village">${tr("ইতিহাস, কৃতি মানুষ ও ছবি", "History, people and photos")}</a>` : ""}
+      </dl>`}
+      ${short ? `<a class="btn more" href="#/village">${tr("গ্রাম সম্পর্কে আরও", "More about the village")} ${ICON.arrow}</a>` : ""}
     </div>
   </section>`;
 
@@ -347,15 +347,90 @@ function home() {
       </dl>
     </section>
     ${aboutVillage(true)}
-    <section class="page">
-      <h2>${tr("সব বংশতালিকা", "All family trees")}</h2>
-      <div class="cards">${trees.map(t => `
-        <a class="tree-card" href="${url(t)}">
-          <span class="bar">${Array.from({ length: Math.min(generations(t), 9) }, (_, i) => `<i class="g${i + 1}"></i>`).join("")}</span>
-          <h3>${esc(titleOf(t))}</h3>
-          <p>${bn(named(t))} ${tr("জন", "people")} · ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}</p>
-          <span class="go">${tr("বংশ দেখুন", "View tree")} ${ICON.arrow}</span>
-        </a>`).join("")}
+    <section class="page part">
+      ${partHead(tr("আমাদের বংশগুলো", "Our families"), trees.length > 6 && "#/families", tr("সব বংশ দেখুন", "View all families"))}
+      <div class="cards">${trees.slice(0, 6).map(treeCard).join("")}</div>
+    </section>
+    <section class="page part" id="home-blood">
+      ${partHead(tr("রক্তদাতা", "Blood donors"))}
+      <div class="loading"><i></i></div>
+    </section>
+    <div id="home-village"></div>`;
+  wireSearch(trees);
+  homeBlood(document.getElementById("home-blood"));
+  homeVillage(document.getElementById("home-village"));
+}
+
+const treeCard = t => `
+  <a class="tree-card" href="${url(t)}">
+    <span class="bar">${Array.from({ length: Math.min(generations(t), 9) }, (_, i) => `<i class="g${i + 1}"></i>`).join("")}</span>
+    <h3>${esc(titleOf(t))}</h3>
+    <p>${bn(named(t))} ${tr("জন", "people")} · ${bn(generations(t))} ${tr("প্রজন্ম", "generations")}</p>
+    <span class="go">${tr("বংশ দেখুন", "View tree")} ${ICON.arrow}</span>
+  </a>`;
+
+// প্রথম পাতার অংশের শিরোনাম; href থাকলে পাশে "সব দেখুন"
+const partHead = (title, href, text) => `<div class="section-head"><h2>${title}</h2>
+  ${href ? `<a class="btn" href="${href}">${text} ${ICON.arrow}</a>` : ""}</div>`;
+
+// প্রথম পাতায় বারবার এলে পাঁচ মিনিট আগের তথ্যই চলে; অ্যাডমিন সবসময় নতুনটি পান
+const kept = {};
+async function recent(name) {
+  const old = kept[name];
+  if (old && !store.isAdmin && Date.now() - old.at < 300000) return old.data;
+  const data = await store[name]();
+  kept[name] = { data, at: Date.now() };
+  return data;
+}
+
+async function homeBlood(box) {
+  let donors = [];
+  // তথ্য না এলেও নাম দেওয়ার বোতাম ও পাতার লিংক থাকে
+  let failed = false;
+  try { donors = (await recent("donors")).filter(d => d.id !== "contact"); }
+  catch (err) { console.error(err); failed = true; }
+  if (!box.isConnected) return;
+  const groups = GROUPS.filter(g => donors.some(d => d.group === g));
+  const link = g => `#/blood/${encodeURIComponent(g)}`;
+  box.innerHTML = `
+    ${partHead(tr("রক্তদাতা", "Blood donors"), (failed || donors.length > 3) && "#/blood", tr("সব রক্তদাতা", "View all donors"))}
+    <p class="lead">${donors.length ? tr("জরুরি প্রয়োজনে রক্তের গ্রুপ বেছে দাতা খুঁজুন।", "In an emergency, pick a blood group to find a donor.")
+      : tr("আপনার দেওয়া রক্তে কারও জীবন বাঁচতে পারে।", "Your blood could save someone's life.")}</p>
+    ${groups.length ? `<div class="groups">${groups.map(g => `<a class="btn" href="${link(g)}">${g} (${bn(donors.filter(d => d.group === g).length)})</a>`).join("")}</div>` : ""}
+    ${donors.length ? `<div class="donors">${sortDonors(donors).slice(0, 3).map(d => `<a class="glass donor" href="${link(d.group)}">${donorInfo(d)}</a>`).join("")}</div>` : ""}
+    <button class="btn primary">${ICON.drop} ${tr("রক্তদাতা হিসেবে নাম দিন", "Sign up as a donor")}</button>`;
+  box.querySelector("button").onclick = joinDonors;
+}
+
+// কৃতি মানুষ ও ছবি; কিছু যোগ করা না থাকলে অংশটি দেখায় না
+async function homeVillage(box) {
+  let items = [];
+  try { items = await recent("village"); }
+  catch (err) { console.error(err); }
+  if (!box.isConnected) return;
+  const people = villagePeople(items), photos = villagePhotos(items);
+  box.innerHTML = `
+    ${people.length ? `<section class="page part">
+      ${partHead(tr("কৃতি মানুষ", "Notable people"), people.length > 3 && "#/village", tr("সবাইকে দেখুন", "View all people"))}
+      <div class="notables">${people.slice(0, 3).map(p => notableCard(p)).join("")}</div>
+    </section>` : ""}
+    ${photos.length ? `<section class="page part">
+      ${partHead(tr("ছবিঘর", "Photo gallery"), photos.length > 4 && "#/village", tr("সব ছবি দেখুন", "View all photos"))}
+      <div class="gallery">${photos.slice(0, 4).map((p, i) => photoCard(p, i)).join("")}</div>
+    </section>` : ""}`;
+  box.onclick = e => {
+    const view = e.target.closest("[data-view]");
+    if (view) viewPhoto(photos, +view.dataset.view);
+  };
+}
+
+function familiesPage() {
+  app.innerHTML = `
+    <section class="page families">
+      <h1>${tr("সব বংশতালিকা", "All family trees")}</h1>
+      <p class="lead">${tr("নাম লিখে খুঁজুন, বা একটি বংশ খুলে দেখুন।", "Search a name, or open a family tree.")}</p>
+      ${searchBox(tr("নাম লিখে খুঁজুন…", "Search by name…"))}
+      <div class="cards">${trees.map(treeCard).join("")}
         ${store.isAdmin ? `<a class="tree-card new" href="#/add">
           <span class="plus">+</span>
           <h3>${tr("নতুন বংশ যোগ করুন", "Add a new family")}</h3>
@@ -532,7 +607,7 @@ function treePage(t, focusId, keep) {
       return;
     }
     const fresh = trees.find(x => x.id === t.id);
-    if (!fresh) { location.hash = "#/"; return; }
+    if (!fresh) { location.hash = "#/families"; return; }
     const closed = new Set(branches().filter(li => li.classList.contains("closed")).map(li => personOf(li).id));
     const keep = { zoom, x: canvas.scrollLeft, y: canvas.scrollTop, closed, branch: branch?.id };
     treePage(fresh, focusId, keep);
@@ -1484,9 +1559,10 @@ async function route() {
   window.scrollTo(0, 0);
   document.querySelectorAll("dialog.ask").forEach(d => d.close());
   onbeforeprint = onafterprint = onkeydown = null;
-  document.querySelectorAll("nav a").forEach(a => {
+  const at = { tree: "families", families: "families", add: "add", admin: "admin", village: "village", blood: "blood" }[page] || "";
+  document.querySelectorAll("nav a, .foot a").forEach(a => {
     if (a.hash === "#/add") a.hidden = !store.isAdmin;
-    a.toggleAttribute("aria-current", a.hash === (["add", "admin", "village", "blood"].includes(page) ? `#/${page}` : "#/"));
+    if (a.hash === `#/${at}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   if (page === "tree" && tree) {
     try { await loadExtras(tree); } catch (err) { console.error(err); }
@@ -1494,7 +1570,8 @@ async function route() {
     if (location.hash.split("/")[2] === id) treePage(tree, person);
   }
   else if (page === "village") villagePage();
-  else if (page === "blood") bloodPage();
+  else if (page === "blood") bloodPage(decodeURIComponent(id || ""));
+  else if (page === "families") familiesPage();
   else if (page === "add" && store.isAdmin) addPage();
   else if (page === "admin" || page === "add") adminPage();
   else home();

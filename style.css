@@ -494,3 +494,25 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
   body::before { display: none; }
   .tree-head, .legend { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* প্রথম পাতার অংশগুলো */
+.part { padding-block: 8px 20px; }
+.part .section-head { margin: 16px 0 12px; }
+.part .loading { padding: 12px 0; }
+.part .btn svg { width: 1em; height: 1em; }
+a.donor { color: inherit; text-decoration: none; transition: border-color .15s; }
+a.donor:hover { border-color: var(--gold); }
+@media (min-width: 1000px) { .part .donors, .part .notables { grid-template-columns: repeat(3, 1fr); } .part .gallery { grid-template-columns: repeat(4, 1fr); } }
+.about.short { grid-template-columns: minmax(0, 340px) 1fr; padding-bottom: clamp(14px, 3vw, 28px); }
+.about.short p { max-width: 65ch; margin-bottom: 0; }
+@media (max-width: 700px) { .about.short { grid-template-columns: 1fr; gap: 14px; } .about.short img { aspect-ratio: 2 / 1; } }
+.families h1 { margin: 16px 0 0; color: var(--brand); font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.families .find { z-index: 2; max-width: 460px; margin: 14px 0 20px; }
+
+/* নিচের অংশ: ছোট পাতাতেও পর্দার নিচে থাকে */
+body:not(:has(.tree-page)) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+body:not(:has(.tree-page)) > main { flex: 1; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; padding: 14px clamp(14px, 4vw, 40px); border-top: 1px solid #3a0d1524; color: var(--muted); font-size: .9rem; }
+.foot a { padding: 8px 0; color: var(--brand); font-weight: 600; }
+body:has(.tree-page) > .foot { display: none; }
+@media print { .foot { display: none; } }

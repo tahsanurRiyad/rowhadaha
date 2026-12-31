@@ -123,11 +123,27 @@ async function villagePage() {
   if (location.hash.split("/")[1] === "village") drawVillage(items, failed);
 }
 
+const villagePeople = items => items.filter(x => x.type === "person").sort((a, b) => a.at - b.at);
+const villagePhotos = items => items.filter(x => x.type === "photo").sort((a, b) => b.at - a.at);
+// প্রথম পাতা ও গ্রামের পাতা দুটোতেই ব্যবহার হয়
+const notableCard = (p, tools = "") => `<article class="glass notable">
+        ${isImage(p.photo) ? `<img class="avatar big" src="${esc(p.photo)}" alt="">` : `<span class="avatar big">${esc([...new Intl.Segmenter("bn").segment(either(p.name, p.nameEn))][0]?.segment || "")}</span>`}
+        <h3>${esc(either(p.name, p.nameEn))}</h3>
+        <p>${esc(either(p.about, p.aboutEn))}</p>
+        ${tools}
+      </article>`;
+const photoCard = (p, i, tools = "") => `<figure class="glass">
+        <button class="shot" data-view="${i}" aria-label="${esc(either(p.caption, p.captionEn) || tr("ছবি বড় করে দেখুন", "View photo"))}">
+          ${isImage(p.thumb) ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ""}</button>
+        ${either(p.caption, p.captionEn) ? `<figcaption>${esc(either(p.caption, p.captionEn))}</figcaption>` : ""}
+        ${tools}
+      </figure>`;
+
 function drawVillage(items, failed, host = app) {
   const admin = store.isAdmin && !failed;
   const history = items.find(x => x.id === "history");
-  const people = items.filter(x => x.type === "person").sort((a, b) => a.at - b.at);
-  const photos = items.filter(x => x.type === "photo").sort((a, b) => b.at - a.at);
+  const people = villagePeople(items);
+  const photos = villagePhotos(items);
   const text = history ? either(history.text, history.textEn) : "";
 
   const head = (title, id, button) => `<div class="section-head"><h2>${title}</h2>
@@ -145,26 +161,17 @@ function drawVillage(items, failed, host = app) {
       <h1>${tr("আমাদের রৌহাদহ", "Our Rowhadaha")}</h1>
       ${failed ? `<p class="glass alert error">${tr("তথ্য আনা যায়নি। ইন্টারনেট দেখে পাতাটি আবার খুলুন।", "Could not load. Check your internet and reload.")}</p>` : ""}
 
-      ${nothing ? `${aboutVillage()}<p class="hint">${tr("গ্রামের ইতিহাস, কৃতি মানুষ ও ছবি সংগ্রহ করা হচ্ছে।", "We are collecting the village's history, notable people and photos.")}</p>` : ""}
+      ${host === app ? aboutVillage() : ""}
+      ${nothing ? `<p class="hint">${tr("গ্রামের ইতিহাস, কৃতি মানুষ ও ছবি সংগ্রহ করা হচ্ছে।", "We are collecting the village's history, notable people and photos.")}</p>` : ""}
 
       ${part(text, `${head(tr("গ্রামের ইতিহাস", "Village history"), "edit-history", `${ICON.edit} ${tr("ইতিহাস লিখুন", "Write history")}`)}
       ${text ? `<div class="glass history">${text.split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join("")}</div>` : empty}`)}
 
       ${part(people.length, `${head(tr("কৃতি মানুষ", "Notable people"), "add-person", `${ICON.plus} ${tr("মানুষ যোগ করুন", "Add person")}`)}
-      ${people.length ? `<div class="notables">${people.map(p => `<article class="glass notable">
-        ${isImage(p.photo) ? `<img class="avatar big" src="${esc(p.photo)}" alt="">` : `<span class="avatar big">${esc([...new Intl.Segmenter("bn").segment(either(p.name, p.nameEn))][0]?.segment || "")}</span>`}
-        <h3>${esc(either(p.name, p.nameEn))}</h3>
-        <p>${esc(either(p.about, p.aboutEn))}</p>
-        ${tools(p.id, true)}
-      </article>`).join("")}</div>` : empty}`)}
+      ${people.length ? `<div class="notables">${people.map(p => notableCard(p, tools(p.id, true))).join("")}</div>` : empty}`)}
 
       ${part(photos.length, `${head(tr("ছবিঘর", "Photo gallery"), "add-photo", `${ICON.upload} ${tr("ছবি যোগ করুন", "Add photos")}`)}
-      ${photos.length ? `<div class="gallery">${photos.map((p, i) => `<figure class="glass">
-        <button class="shot" data-view="${i}" aria-label="${esc(either(p.caption, p.captionEn) || tr("ছবি বড় করে দেখুন", "View photo"))}">
-          ${isImage(p.thumb) ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ""}</button>
-        ${either(p.caption, p.captionEn) ? `<figcaption>${esc(either(p.caption, p.captionEn))}</figcaption>` : ""}
-        ${tools(p.id, false)}
-      </figure>`).join("")}</div>` : empty}`)}
+      ${photos.length ? `<div class="gallery">${photos.map((p, i) => photoCard(p, i, tools(p.id, false))).join("")}</div>` : empty}`)}
     </section>`;
 
   const redraw = () => drawVillage(items, failed, host);
