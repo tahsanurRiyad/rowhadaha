@@ -467,7 +467,8 @@ section.about { width: min(1360px - 64px, 100% - 2 * clamp(14px, 4vw, 32px)); ma
 .ask.edit select { display: block; width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: #ffffffb3; font: inherit; font-weight: 400; }
 .ask.edit label.check { display: flex; align-items: flex-start; font-weight: 500; }
 .ask.edit label.check input { flex: none; margin-top: 3px; }
-@media (max-width: 440px) { nav a { padding: 6px; font-size: .85rem; } nav { overflow-x: auto; min-width: 0; } }
+@media (max-width: 440px) { nav a { padding: 6px; font-size: .85rem; } nav { overflow-x: auto; min-width: 0; scrollbar-width: none; } }
+@media (max-width: 400px) { nav a { padding-inline: 4px; } }
 
 /* ড্যাশবোর্ডের অংশগুলো */
 .admin-section { margin-top: 28px; padding-top: 20px; border-top: 1px solid #3a0d1524; }
